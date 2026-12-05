@@ -43,11 +43,14 @@ export interface MapPanelProps {
   onTransfer: (grid: { e: number; n: number }) => void;
   /** 실전's 임무 중 관측소 이동 (the 실전 수치's value): the post may be moved while a mission is under way. */
   moveInMission?: boolean;
+  /** PROTOTYPE (#228): optional read-only mirror of current MapView for live canvas overlay projection. */
+  viewRef?: { current: MapView };
 }
 
-export function MapPanel({ terrain, scenario, state, send, onFrame, weather, colours, callsign, pin, onPin, mark, onTransfer, moveInMission }: MapPanelProps) {
+export function MapPanel({ terrain, scenario, state, send, onFrame, weather, colours, callsign, pin, onPin, mark, onTransfer, moveInMission, viewRef }: MapPanelProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<MapView>(FULL_VIEW);
+  if (viewRef) viewRef.current = view;
   const [base, setBase] = useState<HTMLCanvasElement | null>(null);
   // 가시권 표시, training only (demo 1405: off again in standard). It is worked out from where the post stands, not
   // while it walks.

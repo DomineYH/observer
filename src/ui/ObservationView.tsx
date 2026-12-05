@@ -40,9 +40,11 @@ export interface ObservationViewProps {
   friends: readonly Point[];
   /** 레이저 한도: a combat game's, from its 실전 수치. */
   laserLimit?: number;
+  /** PROTOTYPE (#228): optional read-only mirror of latest rendered ViewGeometry for live canvas overlay projection. */
+  shownRef?: { current: { geom: ViewGeometry; w: number } | null };
 }
 
-export function ObservationView({ terrain, colours, weather, state, send, onFrame, showFps, quality, covered, friends, laserLimit }: ObservationViewProps) {
+export function ObservationView({ terrain, colours, weather, state, send, onFrame, showFps, quality, covered, friends, laserLimit, shownRef }: ObservationViewProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hidden = useRef(covered); // read by the frame and key listeners, which outlive a render
   hidden.current = covered;
@@ -92,6 +94,7 @@ export function ObservationView({ terrain, colours, weather, state, send, onFram
       const a = aim.aim();
       const geom = renderView(buf, terrain, colours, eyeAt(terrain, state.op), a, on, weather, under);
       shown.current = { geom, w: buf.w };
+      if (shownRef) shownRef.current = shown.current;
       lctx.putImageData(image, 0, 0);
       c.imageSmoothingEnabled = false;
       c.drawImage(low, 0, 0, W, H);

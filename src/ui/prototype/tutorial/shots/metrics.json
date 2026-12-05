@@ -1,0 +1,272 @@
+[
+  {
+    "variant": "A",
+    "case": "prep-map-desktop",
+    "overlapCount": 1,
+    "overlapPx": 53705,
+    "startBtnBottomY": 1049,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "prep-map-narrow",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1333,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "prep-map-narrow-maptab",
+    "overlapCount": 1,
+    "overlapPx": 25362,
+    "startBtnBottomY": 0,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "prep-start-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": true
+  },
+  {
+    "variant": "A",
+    "case": "obs-view-desktop",
+    "overlapCount": 1,
+    "overlapPx": 53475,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "obs-view-offfov-desktop",
+    "overlapCount": 1,
+    "overlapPx": 38769,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "input-composer-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": true,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "input-composer-narrow",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "A",
+    "case": "debrief-desktop",
+    "overlapCount": 1,
+    "overlapPx": 28640,
+    "startBtnBottomY": 1157,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "prep-map-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1101,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "prep-map-narrow",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1446,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "prep-map-narrow-maptab",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 0,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "prep-start-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": true
+  },
+  {
+    "variant": "B",
+    "case": "obs-view-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "obs-view-offfov-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "input-composer-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": true,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "input-composer-narrow",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "B",
+    "case": "debrief-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1209,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "prep-map-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1204,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "prep-map-narrow",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1483,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "prep-map-narrow-maptab",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 0,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "prep-start-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": true
+  },
+  {
+    "variant": "C",
+    "case": "obs-view-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "obs-view-offfov-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "input-composer-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": true,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "input-composer-narrow",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": null,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  },
+  {
+    "variant": "C",
+    "case": "debrief-desktop",
+    "overlapCount": 0,
+    "overlapPx": 0,
+    "startBtnBottomY": 1329,
+    "svgPointerEvents": "none",
+    "focusKept": null,
+    "clickThrough": null
+  }
+]

@@ -11,7 +11,11 @@ import { COMBAT } from '@content/combat';
 import { BASE_GUNS } from '@content/guns';
 import { PLACEMENTS } from '@content/lookup';
 import { gridOf, type Pin } from '@render/mapView';
-import { DEFAULT_QUALITY, type Quality } from '@render/projection';
+import { FULL_VIEW, type MapView } from '@render/mapView';
+import { DEFAULT_QUALITY, type Quality, type ViewGeometry } from '@render/projection';
+import * as Proto from '@ui/prototype/tutorial/store';
+import { EntryStripPreview, QuickRefButtonPreview, TutorialDebriefPreview, VariantA, VariantBTopStrip, VariantCInputCard } from '@ui/prototype/tutorial/Variants';
+import { PrototypeSwitcher } from '@ui/prototype/tutorial/PrototypeSwitcher';
 import { terrainColours } from '@render/shade';
 import { Composer } from '@ui/Composer';
 import { deviation, suggestion } from '@ui/correction';
@@ -34,7 +38,7 @@ import { TargetList } from '@ui/TargetList';
 import { TickCounter } from '@ui/TickCounter';
 import { HeadBand, ModeSwitch, pauseCovers, QualityPicker, type Speed } from '@ui/HeadBand';
 import { LowerTabs, type Tab } from '@ui/LowerTabs';
-import { Debrief } from '@ui/Debrief';
+import { Debrief } from '@ui/Debrief.tsx';
 import { CallsignForm } from '@ui/CallsignForm';
 import { RankingDialog } from '@ui/Ranking';
 import { moveStarted, postNote, reportError, SKIPPED } from '@ui/post';
@@ -134,6 +138,17 @@ const watchNarrow = (l: () => void) => {
 // 무전 기록: a new array on every append, so its identity is a valid snapshot.
 let log: readonly LogLine[] = [];
 let started = false;
+// PROTOTYPE (#228): when opening directly on live steps (?variant=...&step=obs-view|input-composer), fast-forward past radio_check so Composer & RadioLog are populated.
+if (Proto.PROTO && (Proto.get().step === 'obs-view' || Proto.get().step === 'input-composer')) {
+  game.session.send({ a: 'start', v: [scenario.plannedOp.x, scenario.plannedOp.y] });
+  const initLines: LogLine[] = [{ type: 'system', tick: 1, text: '작전 개시.' }];
+  for (let i = 0; i < 120; i++) {
+    const evs = game.session.step();
+    for (const e of evs) if (e.type === 'radio') initLines.push({ ...e, at: performance.now() });
+  }
+  started = true;
+  log = initLines;
+}
 // test aid, read each time so a test can switch it mid-game; never an input
 const timescale = () => timescaleOf(location.search, seedKind === 'practice');
 const limit = prepLimit(Date.now, () => stretchOf(timescale()));
@@ -300,10 +315,20 @@ function App() {
   // The map's last point: a move takes a press, so without one the post still stands on the 관측소 후보 (demo 1416, 1427).
   // Memoized: the map redraws when its identity changes.
   const point = useMemo(() => pin ?? (picked ? { ...op, ...gridOf(terrain.grid, op) } : null), [pin, picked, op]);
+  const protoState = useSyncExternalStore(Proto.subscribe, Proto.get);
+  const protoActive = Proto.PROTO !== null;
+  const protoStep = Proto.STEP_DEFS[protoState.step];
+  const mapViewRef = useRef<MapView>(FULL_VIEW);
+  const viewShownRef = useRef<{ geom: ViewGeometry; w: number } | null>(null);
+  const targetWorld = sim.state.platoons[1] ? { x: sim.state.platoons[1].x, y: sim.state.platoons[1].y } : scenario.routes.B?.[0] ?? scenario.friends[0]!;
+  const protoCtx = { narrow, tab, terrain, scenario, mapViewRef, viewShownRef, targetWorld, onFrame };
   // One set of panels; app.css lays them out (wide grid, or the upright view-on-top with 아래 탭 under 768 px).
   return (
     <>
       {ended && <Debrief state={sim.state} record={sim.record()} grid={terrain.grid} callsign={callsign} saved={ended.saved} replay={ended.replay} briefing={briefing} lines={lines} laserLimit={init.combat?.numbers.laserLimit} />}
+      {protoActive && <TutorialDebriefPreview />}
+      {protoActive && protoState.variant === 'B' && <VariantBTopStrip step={protoStep} ctx={protoCtx} />}
+      {protoActive && protoState.variant === 'A' && <VariantA step={protoStep} ctx={protoCtx} />}
       <div className="app" data-tab={tab}>
         <HeadBand
           tick={tick}
@@ -349,10 +374,13 @@ function App() {
             covered={covered}
             friends={scenario.friends}
             laserLimit={init.combat?.numbers.laserLimit}
+            shownRef={protoActive ? viewShownRef : undefined}
           />
         </div>
         <LowerTabs tab={tab} onTab={setTab} owed={owedOf(mission?.readback ?? null).length} />
         <div data-panel="input">
+          {protoActive && <EntryStripPreview />}
+          {protoActive && protoState.variant === 'C' && (!narrow || tab === 'input') && <VariantCInputCard step={protoStep} ctx={protoCtx} />}
           <PrepPanel
             state={{ phase, op, picked, reportDue }}
             scenario={scenario}
@@ -372,6 +400,7 @@ function App() {
             gun={init.guns.id}
             onGun={changeGun}
           />
+          {protoActive && <QuickRefButtonPreview />}
           <ReadbackBox key={`${games}-${sim.state.missions.length}`} mission={mission} queued={game.session.queued} send={send} spoken={voiceOn && asked && spoken?.key === talkKey ? spoken.fill : null} />
           {covered ? (
             <section aria-label="입력기">
@@ -383,6 +412,7 @@ function App() {
           )}
         </div>
         <div data-panel="map" hidden={covered}>
+          {protoActive && protoState.variant === 'C' && narrow && tab === 'map' && <VariantCInputCard step={protoStep} ctx={protoCtx} />}
           <MapPanel
             terrain={terrain}
             scenario={scenario}
@@ -400,15 +430,19 @@ function App() {
               setTab('input'); // the form and its 송신 are there on a phone; the demo has no tabs
             }}
             moveInMission={init.combat?.numbers.moveInMission === 1}
+            viewRef={protoActive ? mapViewRef : undefined}
           />
         </div>
         <div data-panel="targets">
+          {protoActive && protoState.variant === 'C' && narrow && tab === 'targets' && <VariantCInputCard step={protoStep} ctx={protoCtx} />}
           <TargetList platoons={sim.state.platoons} mode={mode} op={op} /* re-rendered with the tick above */ />
         </div>
         <div data-panel="log">
+          {protoActive && protoState.variant === 'C' && narrow && tab === 'log' && <VariantCInputCard step={protoStep} ctx={protoCtx} />}
           <RadioLog lines={lines} callsign={callsign} gridLetters={terrain.grid.letters} mode={mode} now={performance.now()} shownMs={SHOWN_MS * stretchOf(timescale())} />
         </div>
       </div>
+      {protoActive && <PrototypeSwitcher narrow={narrow} tab={tab} />}
     </>
   );
 }
