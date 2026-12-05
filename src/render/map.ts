@@ -79,6 +79,7 @@ const ROAD_PX: Record<RoadClass, readonly [number, number]> = { trunk: [4.4, 2.8
 
 const FINE_ZOOM = 3; // 100 m 방안선 from ×3
 const HALO = 'rgba(255,255,255,.8)'; // the white edge under map lettering
+const DARK_HALO = 'rgba(0,0,0,.8)';
 const LABEL_GAP = 2; // px kept clear around a drawn 이름표
 
 /** The map panel's size in CSS pixels; the whole terrain fits it. */
@@ -266,10 +267,15 @@ function drawFire(c: MapContext, m: MapMarks, t: TerrainData, mx: (x: number) =>
       const p = fromGrid(ms.location.easting, ms.location.northing, t.grid);
       const x = mx(p.x);
       const y = my(p.y);
+      const label = ms.mto ? `AB${String(ms.mto.targetNumber).padStart(4, '0')}` : `#${i + 1}`;
       c.strokeStyle = 'rgba(255,255,255,.85)';
       c.strokeRect(x - 4, y - 4, 8, 8);
+      c.lineWidth = 3;
+      c.strokeStyle = DARK_HALO;
+      c.strokeText(label, x + 6, y - 5);
       c.fillStyle = 'rgba(255,255,255,.9)';
-      c.fillText(ms.mto ? `AB${String(ms.mto.targetNumber).padStart(4, '0')}` : `#${i + 1}`, x + 6, y - 5);
+      c.fillText(label, x + 6, y - 5);
+      c.lineWidth = 1;
     }
     if (m.mode === 'combat') return; // 실전: the 탄착 × is not drawn (#115 Q4); the requested grid above is
     c.strokeStyle = 'rgba(255,140,40,.9)';

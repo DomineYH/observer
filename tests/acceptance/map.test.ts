@@ -10,7 +10,7 @@ import { BASE_SCENARIO } from '@content/scenarios/base';
 import { centreOn, FULL_VIEW, panBy, pointAt, zoomAt, type MapView } from '@render/mapView';
 import { flatTerrain, mainRoad } from './terrain';
 import { angleTo, idAt, mortarAt, oneUnit, started } from './enemy';
-import { CALL_ADJUST, DESC_UNKNOWN, LOC_NEAR, openRadio, radioEvents, started as emptyField, toReady, unstarted, untilImpact } from './mission';
+import { answered, CALL_ADJUST, CALL_FFE, DESC_UNKNOWN, ended, LOC_CLEAR, LOC_NEAR, openRadio, radioEvents, send, started as emptyField, toReady, unstarted, untilImpact } from './mission';
 import { cleared } from './end';
 import { TEST_PLACEMENT } from './placement';
 import { watch } from './strike';
@@ -26,6 +26,7 @@ function recorder() {
   const arcs: [number, number][] = [];
   const texts: { text: string; x: number; y: number }[] = [];
   const rects: [number, number, number, number][] = [];
+  const rectStrokes: { rect: [number, number, number, number]; width: number; style: string }[] = [];
   const closed = new Set<Path>(); // paths closed with closePath()
   const filled = new Set<Path>(); // paths filled with fill()
   // Every stroke and text in drawing order, with the style it was drawn in.
@@ -63,9 +64,12 @@ function recorder() {
     fill: () => void filled.add(path),
     closePath: () => void closed.add(path),
     fillRect: () => {},
-    strokeRect: (x, y, w, h) => void rects.push([x, y, w, h]),
+    strokeRect: (x, y, w, h) => {
+      rects.push([x, y, w, h]);
+      rectStrokes.push({ rect: [x, y, w, h], width: ctx.lineWidth, style: String(ctx.strokeStyle) });
+    },
   };
-  return { ctx, strokes, dashes, arcs, texts, rects, ops, words, closed, filled };
+  return { ctx, strokes, dashes, arcs, texts, rects, rectStrokes, ops, words, closed, filled };
 }
 
 const draw = (t: TerrainData, view?: MapView, marks?: MapMarks) => {
@@ -353,8 +357,6 @@ describe('F-06', () => {
     // The flat test terrain at 0.8 px/m: the grid sent, (505, 505), is drawn at (404, 108).
     const sim = emptyField();
     openRadio(sim);
-    toReady(sim, DESC_UNKNOWN, CALL_ADJUST, LOC_NEAR);
-    const { impact } = untilImpact(sim);
     const marks = (): MapMarks => ({
       scenario: BASE_SCENARIO,
       op: sim.state.op,
@@ -371,6 +373,32 @@ describe('F-06', () => {
       viewshed: null,
     });
     const t = flatTerrain();
+    const isDark = (style: string) => {
+      const m = style.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/);
+      return !!m && Number(m[1]) <= 40 && Number(m[2]) <= 40 && Number(m[3]) <= 40 && (m[4] === undefined || Number(m[4]) >= 0.6);
+    };
+    const haloed = (r: ReturnType<typeof draw>, text: string, x: number, y: number) => {
+      const i = r.ops.findIndex((o) => o.op === 'fillText' && o.text === text && o.x === x && o.y === y);
+      expect(i, text).toBeGreaterThan(0);
+      const prev = r.ops[i - 1];
+      expect(prev, text).toMatchObject({ op: 'strokeText', text, x, y, width: 3, font: '10px monospace' });
+      expect(prev?.op === 'strokeText' && isDark(prev.style), `${text} halo style: ${prev?.style}`).toBe(true);
+      expect(r.ops[i], text).toMatchObject({ op: 'fillText', text, x, y, style: 'rgba(255,255,255,.9)', font: '10px monospace' });
+    };
+
+    // Before 표적번호 is assigned: '#1' with its dark 3 px edge, square at width 1.
+    expect(send(sim, CALL_ADJUST).ok).toBe(true);
+    answered(sim, 'call');
+    expect(send(sim, LOC_NEAR).ok).toBe(true);
+    answered(sim, 'loc');
+    const pending = draw(t, FULL_VIEW, marks());
+    expect(pending.rects).toContainEqual([400, 104, 8, 8]);
+    expect(pending.texts).toContainEqual({ text: '#1', x: 410, y: 103 });
+    haloed(pending, '#1', 410, 103);
+
+    expect(send(sim, DESC_UNKNOWN).ok).toBe(true);
+    answered(sim, 'desc');
+    const { impact } = untilImpact(sim);
     const crossAt = (r: ReturnType<typeof draw>, x: number, y: number) =>
       r.strokes.some((p) => p.length === 4 && Math.abs(p[0]![0] - (x - 2)) < 1e-9 && Math.abs(p[0]![1] - (y - 2)) < 1e-9);
     const ix = impact.x * 0.8;
@@ -379,12 +407,34 @@ describe('F-06', () => {
     // The requested grid as a square labelled with its 표적번호, the impact as an orange ×.
     expect(now.rects).toContainEqual([400, 104, 8, 8]);
     expect(now.texts).toContainEqual({ text: 'AB1001', x: 410, y: 103 });
+    haloed(now, 'AB1001', 410, 103);
     expect(crossAt(now, ix, iy)).toBe(true);
+    const impacts = now.ops.filter((o) => o.op === 'stroke' && o.style === 'rgba(255,140,40,.9)');
+    expect(impacts.length).toBeGreaterThan(0);
+    expect(impacts.every((o) => o.op === 'stroke' && o.width === 1)).toBe(true);
     // The × stays 150 s.
     radioEvents(sim, 2999);
     expect(crossAt(draw(t, FULL_VIEW, marks()), ix, iy)).toBe(true);
     radioEvents(sim, 2);
     expect(crossAt(draw(t, FULL_VIEW, marks()), ix, iy)).toBe(false);
+
+    // Following mission's square keeps width 1 after the first mission's 3 px label halo (standard and combat alike).
+    const two = emptyField();
+    openRadio(two);
+    ended(two, CALL_FFE, LOC_CLEAR);
+    expect(send(two, CALL_ADJUST).ok).toBe(true);
+    answered(two, 'call');
+    expect(send(two, LOC_NEAR).ok).toBe(true);
+    answered(two, 'loc');
+    for (const mode of ['standard', 'combat'] as const) {
+      const both = draw(t, FULL_VIEW, { ...marks(), mode, missions: two.state.missions, tick: two.state.tick });
+      haloed(both, 'AB1001', 650, -137);
+      haloed(both, '#2', 410, 103);
+      expect(both.rectStrokes.filter((r) => r.style === 'rgba(255,255,255,.85)')).toEqual([
+        { rect: [640, -136, 8, 8], width: 1, style: 'rgba(255,255,255,.85)' },
+        { rect: [400, 104, 8, 8], width: 1, style: 'rgba(255,255,255,.85)' },
+      ]);
+    }
   });
 });
 
