@@ -100,11 +100,19 @@ export function ObservationView({ terrain, colours, weather, state, send, onFram
       if (namesFriends(state.mode)) {
         // 훈련: our positions named where they stand (demo 1217)
         const k = W / buf.w;
+        c.save();
+        c.strokeStyle = 'rgba(0,0,0,.8)';
+        c.lineJoin = 'round';
+        c.lineWidth = 3 * dpr;
         c.fillStyle = 'rgba(98,174,230,.95)';
         c.textAlign = 'center';
         c.font = `${Math.round(12 * dpr)}px monospace`;
-        for (const l of friendLabels(friends, geom, terrain)) c.fillText(`▼ 아군 ${l.n}소대`, l.sx * k, l.sy * k);
-        c.textAlign = 'left';
+        for (const l of friendLabels(friends, geom, terrain)) {
+          const text = `▼ 아군 ${l.n}소대`;
+          c.strokeText(text, l.sx * k, l.sy * k);
+          c.fillText(text, l.sx * k, l.sy * k);
+        }
+        c.restore();
       }
       if (state.phase === 'prep') {
         c.fillStyle = 'rgba(0,0,0,.55)';
