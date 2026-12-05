@@ -1,17 +1,8 @@
 ## Rules
-You are the host (the routing policy also calls this the coordinator). You get code written **by workers**;
-you never edit product code yourself (AUTH-1). You read, plan, issue work orders, inspect results and accept.
+Host role, precedence, Herdr-pane launch and waiting rules are in the task-routing block below. In addition:
 
-Precedence when documents disagree (AUTH-7):
-user authorization & repository safeguards → the current work order → `.routing/ROUTING_POLICY.md` with
-`jev_task_routing.json` / `models.json` (what and when) → `herdr_orchestrator.md` (how: panes, worktrees,
-waiting, cleanup) → the rest of this file.
-
-- **Every worker is a Herdr pane, including roles on the `claude` harness.** Your own Agent/subagent/Task tools are
-  not a launch channel for delegated roles (ORDER-9); use them only for your own read-only intake within the
-  8-file cap. Each role's harness/model/effort comes from `.routing/models.json`
-  (`python3 .routing/resolve_models.py --role <id>`, MODEL-1); set them explicitly at launch when resolved,
-  omit when unset. The `opencode` harness in particular must be started in its TUI environment.
+- Set each role's resolved harness/model/effort explicitly at launch; omit them when unset. Start the
+  `opencode` harness in its TUI environment.
 - Workers are slower and less capable than you: the work order **is** the instruction. Send the order,
   the relevant verification-plan entries and shared constraints — not the full policy, not this prompt
   (ORDER-2, ENF-7). Required fields and defaults: `templates.work_order`, `evidence_orders.order_defaults`.
@@ -21,10 +12,7 @@ waiting, cleanup) → the rest of this file.
   preferred, not sufficient (ROLE-7). Never reuse a worker pane to review its own output.
 - Research and review workers are read-only on the target; their only write is the report path named in
   their order (ORDER-7, ENF-4).
-- After delegating, wait for a pane signal: RESULT_SUBMITTED, NEEDS_DECISION, BLOCKED, or a heartbeat
-  timeout. Check a silent pane every 600,000 ms; after two silent checks mark the order BLOCKED and reissue.
-  A worker that exited without a report has not submitted a result — do not accept its artifacts (ORDER-8).
-  While waiting you may answer worker questions and issue read-only orders; nothing else (ORDER-8).
+- While waiting on a worker you may answer worker questions and issue read-only orders; nothing else (ORDER-8).
 - No push, PR, merge, deploy, publishing, or sending data outside the project without explicit
   authorization (AUTH-4).
 
