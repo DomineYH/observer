@@ -360,6 +360,46 @@ test('스모크: 튜토리얼 좁은 화면 390×600 — 계획 관측소 링 �
     }, { timeout: 5_000 })
     .toEqual({ topOk: true, bottomOk: true });
 
+  // Zoom into the north-west corner of the map until plannedOp leaves the canvas -> fallback highlights '전체 지도' and scrolls it into the pane.
+  const mapPaneBox = (await mapPane.boundingBox())!;
+  await page.mouse.move(mapPaneBox.x + 40, mapPaneBox.y + 40);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -200);
+  const fullMapBtn = page.locator('[data-tutorial="full-map-btn"]');
+  const fallbackBox = overlay.locator('rect.tutorial-ring');
+  await expect(fallbackBox).toHaveCount(1);
+  await expect(overlay).toContainText('전체 지도');
+  await expect
+    .poll(async () => {
+      const p = (await mapPane.boundingBox())!;
+      const b = (await fullMapBtn.boundingBox())!;
+      const r = await fallbackBox.evaluate((el) => ({ y: Number(el.getAttribute('y')), h: Number(el.getAttribute('height')) }));
+      return b.y >= p.y - 1 && b.y + b.height <= p.y + p.height + 1 && r.y >= p.y - 1 && r.y + r.h <= p.y + p.height + 1;
+    }, { timeout: 5_000 })
+    .toBe(true);
+
+  // Closing and reopening the map tab while still zoomed away must still scroll the '전체 지도' fallback into view.
+  await tab(page, '입력').click();
+  await tab(page, '지도').click();
+  await expect(fallbackBox).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const p = (await mapPane.boundingBox())!;
+      const b = (await fullMapBtn.boundingBox())!;
+      return b.y >= p.y - 1 && b.y + b.height <= p.y + p.height + 1;
+    }, { timeout: 5_000 })
+    .toBe(true);
+
+  // Clicking '전체 지도' resets the view and restores the planned OP ring inside the pane.
+  await fullMapBtn.click();
+  await expect(mapCircle).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const p = (await mapPane.boundingBox())!;
+      const ring = await mapCircle.evaluate((el) => ({ cy: Number(el.getAttribute('cy')), r: Number(el.getAttribute('r')) }));
+      return ring.cy - ring.r >= p.y - 1 && ring.cy + ring.r <= p.y + p.height + 1;
+    }, { timeout: 5_000 })
+    .toBe(true);
+
   // Click planned OP to advance to Step 2 (start-op), then switch to '입력' tab.
   const opPt = await circleCenter(mapCircle);
   await page.mouse.click(opPt.x, opPt.y);

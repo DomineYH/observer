@@ -305,6 +305,13 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     const focus = scrollBoxOf(ring, tallCanvas, pane);
     expect(scrollDeltaFor(focus, pane).dy).toBeGreaterThan(0);
 
+    // Zoomed-away map-point falls back to full-map-btn below the canvas: scrollBoxOf must target the button box, not the canvas.
+    const fullBtnBelow: ScreenRect = { x: 140, y: 744, w: 84, h: 30 };
+    const fallbackBox = { kind: 'box' as const, rect: fullBtnBelow, label: '전체 지도' };
+    const fallbackFocus = scrollBoxOf(fallbackBox, tallCanvas, pane);
+    expect(fallbackFocus.y + fallbackFocus.h).toBeGreaterThanOrEqual(fullBtnBelow.y + fullBtnBelow.h);
+    expect(scrollDeltaFor(fallbackFocus, pane).dy).toBeGreaterThan(0);
+
     // Canvas that fits inside bounds: scrollBoxOf keeps the full canvas (e.g. wide-screen observation view).
     const fitsCanvas: ScreenRect = { x: 20, y: 30, w: 800, h: 450 };
     const wideBounds: ScreenRect = { x: 0, y: 56, w: 1280, h: 844 };
