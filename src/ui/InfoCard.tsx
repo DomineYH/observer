@@ -41,6 +41,8 @@ export interface InfoCardProps {
   gun: string;
   guns: readonly GunChoice[];
   onGun: (id: string) => void;
+  /** 튜토리얼 판에서는 시나리오·포·모드·기상 전환을 숨긴다 (#235). */
+  tutorial?: boolean;
 }
 
 const COMBAT_INTRO = '실전: 적이 더 오고 적 포병이 쏜다. 보조 정보와 일시정지가 없고 작전 준비에 시간 제한이 있으며, 작전 개시 뒤에는 모드를 바꿀 수 없다.';
@@ -60,21 +62,27 @@ function weatherText(w: Weather): string {
   return parts.join(' · ');
 }
 
-export function InfoCard({ seed, seedKind, weather, preset, onPreset, scenario, scenarios, mode, onMode, gun, guns, onGun }: InfoCardProps) {
+export function InfoCard({ seed, seedKind, weather, preset, onPreset, scenario, scenarios, mode, onMode, gun, guns, onGun, tutorial = false }: InfoCardProps) {
   const daily = seedKind === 'daily';
   const [open, setOpen] = useState(false);
   return (
     <section aria-label="판 정보" className="info-card">
       <p>
-        <b>시드</b> {daily ? `일일 ${seed} — 오늘은 모두 같은 배치·기상·편차로 경쟁` : `연습 ${seed} — 랭킹 제외`}
+        <b>시드</b> {tutorial ? `튜토리얼 ${seed} — 기록·랭킹 제외` : daily ? `일일 ${seed} — 오늘은 모두 같은 배치·기상·편차로 경쟁` : `연습 ${seed} — 랭킹 제외`}
       </p>
-      <p>
-        <b>시나리오</b> {scenario}{' '}
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {daily ? '시나리오 고르기 · 연습' : '시나리오 고르기'}
-        </button>
-      </p>
-      {open && (
+      {tutorial ? (
+        <p>
+          <b>시나리오</b> {scenario}
+        </p>
+      ) : (
+        <p>
+          <b>시나리오</b> {scenario}{' '}
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {daily ? '시나리오 고르기 · 연습' : '시나리오 고르기'}
+          </button>
+        </p>
+      )}
+      {!tutorial && open && (
         <ul aria-label="시나리오">
           {scenarios.map((s) => (
             <li key={s.id}>
@@ -93,7 +101,7 @@ export function InfoCard({ seed, seedKind, weather, preset, onPreset, scenario, 
           </>
         )}
       </p>
-      {!daily && (
+      {!daily && !tutorial && (
         <p>
           <label>
             포 바꾸기{' '}
@@ -107,19 +115,27 @@ export function InfoCard({ seed, seedKind, weather, preset, onPreset, scenario, 
           </label>
         </p>
       )}
-      {/* Radios, not buttons: the 머리띠 메뉴's 훈련·표준·실전 stay the only buttons of those names. */}
-      <p role="radiogroup" aria-label="모드">
-        <b>모드</b>
-        {MODE_ORDER.map((m) => (
-          <label key={m}>
-            {' '}
-            <input type="radio" name="mode" checked={mode === m} onChange={() => onMode(m)} /> {MODE_NAMES[m]}
-          </label>
-        ))}
-      </p>
-      <p>
-        <small>{COMBAT_INTRO}</small>
-      </p>
+      {tutorial ? (
+        <p>
+          <b>모드</b> {MODE_NAMES[mode]}
+        </p>
+      ) : (
+        <>
+          {/* Radios, not buttons: the 머리띠 메뉴's 훈련·표준·실전 stay the only buttons of those names. */}
+          <p role="radiogroup" aria-label="모드">
+            <b>모드</b>
+            {MODE_ORDER.map((m) => (
+              <label key={m}>
+                {' '}
+                <input type="radio" name="mode" checked={mode === m} onChange={() => onMode(m)} /> {MODE_NAMES[m]}
+              </label>
+            ))}
+          </p>
+          <p>
+            <small>{COMBAT_INTRO}</small>
+          </p>
+        </>
+      )}
       <p>
         <b>기상</b> {weatherText(weather)}
         {daily && (
@@ -129,7 +145,7 @@ export function InfoCard({ seed, seedKind, weather, preset, onPreset, scenario, 
           </>
         )}
       </p>
-      {!daily && preset && (
+      {!daily && !tutorial && preset && (
         <p>
           <label>
             기상 바꾸기{' '}

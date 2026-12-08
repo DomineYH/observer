@@ -1,6 +1,6 @@
+import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ReactElement } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createSim, replay, underCanopy, validateReplay, type ReplayData, type Sim } from '@sim';
 import type { StoredRun } from '@adapters/index';
 import { replayOf, submissionOf } from '@app/records';
@@ -190,3 +190,91 @@ test('실전: 강평의 실전 한 줄 — 쓴 레이저·틀린 복창·적 포
   }
   expect(debrief(started()).some((l) => l.startsWith('실전:'))).toBe(false);
 }, 60000);
+
+function findButtons(node: ReactNode): ReactElement<{ type?: string; onClick?: () => void; children?: ReactNode }>[] {
+  const out: ReactElement<{ type?: string; onClick?: () => void; children?: ReactNode }>[] = [];
+  const walk = (n: ReactNode) => {
+    for (const child of Children.toArray(n)) {
+      if (!isValidElement(child)) continue;
+      if (child.type === 'button') out.push(child as ReactElement<{ type?: string; onClick?: () => void; children?: ReactNode }>);
+      const props = child.props as { children?: ReactNode };
+      if (props.children !== undefined) walk(props.children);
+    }
+  };
+  walk(node);
+  return out;
+}
+
+test('튜토리얼: 사후강평은 비저장 안내·미리보기 생략·완료/미완료 안내·다시 하기/나가기 단추를 제공하고 일반 판은 무변경이다', () => {
+  const sim = started();
+  const data = replayOf(init(0), [], sim.state.tick);
+  const onRestart = vi.fn();
+  const onExit = vi.fn();
+
+  const completeEl = (
+    <Debrief
+      state={sim.state}
+      record={sim.record()}
+      grid={flatTerrain().grid}
+      callsign="참새12"
+      saved="tutorial"
+      replay={data}
+      briefing={BASE.briefing}
+      tutorial={{ status: 'complete', onRestart, onExit }}
+    />
+  );
+  const completeHtml = renderToStaticMarkup(completeEl);
+  expect(completeHtml).toContain('튜토리얼 판은 기록·랭킹에 저장하지 않습니다.');
+  expect(completeHtml).not.toContain('<details');
+  expect(completeHtml).not.toContain('전송 데이터 미리보기');
+  expect(completeHtml).toContain('튜토리얼 완료');
+  expect(completeHtml).toContain('관측소 고르기부터 임무끝까지 한 판을 마쳤습니다. 사후강평을 확인하세요.');
+  expect(completeHtml).not.toContain('필수 단계를 마치기 전에 판이 끝났습니다.');
+
+  const buttons = findButtons(
+    Debrief({
+      state: sim.state,
+      record: sim.record(),
+      grid: flatTerrain().grid,
+      callsign: '참새12',
+      saved: 'tutorial',
+      replay: data,
+      briefing: BASE.briefing,
+      tutorial: { status: 'complete', onRestart, onExit },
+    }),
+  );
+  expect(buttons.map((b) => renderToStaticMarkup(b).replace(/<[^>]*>/g, '').trim())).toEqual(['다시 하기', '튜토리얼 나가기']);
+  buttons[0]!.props.onClick?.();
+  buttons[1]!.props.onClick?.();
+  expect(onRestart).toHaveBeenCalledTimes(1);
+  expect(onExit).toHaveBeenCalledTimes(1);
+
+  const incompleteEl = (
+    <Debrief
+      state={sim.state}
+      record={sim.record()}
+      grid={flatTerrain().grid}
+      callsign="참새12"
+      saved="tutorial"
+      briefing={BASE.briefing}
+      tutorial={{ status: 'incomplete', onRestart, onExit }}
+    />
+  );
+  const incompleteHtml = renderToStaticMarkup(incompleteEl);
+  const incompleteText = text(incompleteEl).join('\n');
+  expect(incompleteHtml).toContain('튜토리얼 판은 기록·랭킹에 저장하지 않습니다.');
+  expect(incompleteHtml).not.toContain('<details');
+  expect(incompleteHtml).not.toContain('전송 데이터 미리보기');
+  expect(incompleteText).toContain('튜토리얼 미완료');
+  expect(incompleteText).toContain("필수 단계를 마치기 전에 판이 끝났습니다. '다시 하기'로 같은 조건에서 다시 시작하세요.");
+  expect(incompleteText).not.toContain('관측소 고르기부터 임무끝까지 한 판을 마쳤습니다.');
+  expect(incompleteHtml).toContain('>다시 하기</button>');
+  expect(incompleteHtml).toContain('>튜토리얼 나가기</button>');
+
+  // 일반 판 사후강평: 전송 데이터 미리보기 유지, 튜토리얼 문구/단추 없음.
+  const normalHtml = renderToStaticMarkup(view(sim, 'pending', data));
+  expect(normalHtml).toContain('<details><summary>전송 데이터 미리보기</summary>');
+  expect(normalHtml).not.toContain('튜토리얼 판은 기록·랭킹에 저장하지 않습니다.');
+  expect(normalHtml).not.toContain('다시 하기');
+  expect(normalHtml).not.toContain('튜토리얼 나가기');
+});

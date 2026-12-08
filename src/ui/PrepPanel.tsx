@@ -35,6 +35,8 @@ export interface PrepPanelProps {
   /** The gun in use, and choosing another one in a practice game (#147). */
   gun: string;
   onGun: (id: string) => void;
+  /** 튜토리얼 판에서는 판 정보 카드의 전환 선택기를 숨긴다 (#235). */
+  tutorial?: boolean;
 }
 
 /** The 머리띠 메뉴's short 기상 (demo 349): visibility and wind. */
@@ -47,7 +49,7 @@ export function pressStart({ live, queued, send }: Pick<PrepPanelProps, 'state' 
   send(startInput(live, queued));
 }
 
-export function PrepPanel({ state, scenario, briefing, terrain, seed, seedKind, weather, send, queued, live, preset, onPreset, scenarios, mode, onMode, gun, onGun }: PrepPanelProps) {
+export function PrepPanel({ state, scenario, briefing, terrain, seed, seedKind, weather, send, queued, live, preset, onPreset, scenarios, mode, onMode, gun, onGun, tutorial }: PrepPanelProps) {
   const grid = terrain.grid;
   const at = (p: Point) => gridLabel(grid.letters, gridOf(grid, p));
   if (state.phase !== 'prep')
@@ -60,7 +62,7 @@ export function PrepPanel({ state, scenario, briefing, terrain, seed, seedKind, 
     );
   return (
     <section aria-label="작전 준비">
-      <InfoCard seed={seed} seedKind={seedKind} weather={weather} preset={preset} onPreset={onPreset} scenario={briefing.name} scenarios={scenarios} mode={mode} onMode={onMode} gun={gun} guns={gunChoices(scenario)} onGun={onGun} />
+      <InfoCard seed={seed} seedKind={seedKind} weather={weather} preset={preset} onPreset={onPreset} scenario={briefing.name} scenarios={scenarios} mode={mode} onMode={onMode} gun={gun} guns={gunChoices(scenario)} onGun={onGun} tutorial={tutorial} />
       <h2>작전 준비 — 관측소 선정</h2>
       <p>
         <b>적정(첩보)</b> {briefing.enemy}

@@ -2,6 +2,7 @@
 import type { GameRecord, GridRef, ReadonlySimState, ReplayData } from '@sim';
 import type { StoredRun } from '@adapters/index';
 import type { Briefing } from '@content/placement';
+import { TUTORIAL_HINTS, TUTORIAL_STEPS } from '@content/tutorial';
 import { gridOf } from '@render/mapView';
 import { clock } from './clock';
 import { combatLine, missionRow, unitName, unitRow } from './debrief';
@@ -11,6 +12,15 @@ import { gridLabel } from './radio/readings';
 const UNIT_HEAD = ['적 부대', '적정', '사상', '결과'];
 const MISSION_HEAD = ['표적번호', '경고명령', '수정', '탄', '초탄 오차', '방향 오차', '협차', '보고', '실제', ''];
 const MEN = 24; // per position
+const COMPLETE_STEP = TUTORIAL_STEPS.find((step) => step.id === 'review-debrief')!;
+
+export type DebriefSaved = StoredRun | 'pending' | 'failed' | 'tutorial';
+
+export interface TutorialDebrief {
+  status: 'complete' | 'incomplete';
+  onRestart: () => void;
+  onExit: () => void;
+}
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
@@ -28,7 +38,8 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 }
 
 /** What 기록 보관소 made of the submission (demo recordHTML's note). */
-function savedNote(saved: StoredRun | 'pending' | 'failed'): string {
+function savedNote(saved: DebriefSaved): string {
+  if (saved === 'tutorial') return '튜토리얼 판은 기록·랭킹에 저장하지 않습니다.';
   if (saved === 'pending') return '저장 중…';
   if (saved === 'failed') return '이 브라우저에 기록을 저장하지 못했습니다.';
   if (saved.ranked) return `저장했습니다 · ${saved.record.mode === 'combat' ? '실전' : '표준'} 모드 · 일일 시드: 랭킹 집계`;
@@ -40,15 +51,17 @@ interface Props {
   record: GameRecord;
   grid: GridRef;
   callsign: string;
-  saved: StoredRun | 'pending' | 'failed';
-  replay: ReplayData;
+  saved: DebriefSaved;
+  replay?: ReplayData;
   briefing: Briefing; // the chosen 배치's 작전 준비 글: names the 접근로
   /** A combat game's 무전 기록 and 레이저 한도: the 실전 한 줄 is counted from them. */
   lines?: readonly LogLine[];
   laserLimit?: number;
+  /** 튜토리얼 강평 안내 및 액션 (#226, #230): present only for tutorial runs. */
+  tutorial?: TutorialDebrief;
 }
 
-export function Debrief({ state: s, record: r, grid, callsign, saved, replay, briefing, lines = [], laserLimit = 0 }: Props) {
+export function Debrief({ state: s, record: r, grid, callsign, saved, replay, briefing, lines = [], laserLimit = 0, tutorial }: Props) {
   const combat = combatLine(s, lines, laserLimit);
   const fired = s.missions.filter((m) => m.impacts.length + m.flights.length > 0);
   const where = s.platoons
@@ -70,6 +83,22 @@ export function Debrief({ state: s, record: r, grid, callsign, saved, replay, br
   return (
     <section aria-label="사후강평">
       <h2>사후강평</h2>
+      {tutorial && (
+        <div className="tutorial-debrief" data-status={tutorial.status}>
+          <p className="tutorial-debrief-copy">
+            <strong>{tutorial.status === 'complete' ? COMPLETE_STEP.title : '튜토리얼 미완료'}</strong>{' '}
+            {tutorial.status === 'complete' ? COMPLETE_STEP.instruction : TUTORIAL_HINTS.incomplete}
+          </p>
+          <div className="tutorial-debrief-actions">
+            <button type="button" className="tutorial-entry-primary" onClick={tutorial.onRestart}>
+              다시 하기
+            </button>
+            <button type="button" onClick={tutorial.onExit}>
+              튜토리얼 나가기
+            </button>
+          </div>
+        </div>
+      )}
       {r.observerLost && <p>관측반 전투 불능으로 임무 종료.</p>}
       <p>
         경과 {clock(r.ticks)} · 사용 탄 {r.roundsTotal}발 · 점수 {r.score} · 시드 {r.seedKind === 'daily' ? '일일' : '연습'} {r.seed}
@@ -87,11 +116,13 @@ export function Debrief({ state: s, record: r, grid, callsign, saved, replay, br
       <h3>기록 — {callsign}</h3>
       <p>{savedNote(saved)}</p>
       <Table head={['항목', '값']} rows={metrics} />
-      <details>
-        <summary>전송 데이터 미리보기</summary>
-        {/* The 재생 자료 as it is: 사람 검수 takes it out as a golden record. */}
-        <pre role="group" aria-label="전송 데이터">{JSON.stringify(replay, null, 2)}</pre>
-      </details>
+      {saved !== 'tutorial' && (
+        <details>
+          <summary>전송 데이터 미리보기</summary>
+          {/* The 재생 자료 as it is: 사람 검수 takes it out as a golden record. */}
+          <pre role="group" aria-label="전송 데이터">{JSON.stringify(replay, null, 2)}</pre>
+        </details>
+      )}
     </section>
   );
 }
