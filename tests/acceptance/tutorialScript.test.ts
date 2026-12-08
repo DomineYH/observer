@@ -377,6 +377,39 @@ for (const field of FIELDS) {
       expect(g.steps).toEqual(IDS.filter((id) => id !== 'send-corr' && id !== 'review-debrief'));
     }, 60_000);
 
+    test('튜토리얼 각본: 우회 2(두 번째 바로 효력사) — 관측 완료 전 조기 임무끝 뒤 연 두 번째 바로 효력사도 effect 전에는 send-desc에 머문다', async () => {
+      const g = await tutorial(field);
+      const p = g.sc.plannedOp;
+      expect(g.send({ a: 'pick', v: [p.x, p.y] })).toBe(true);
+      expect(g.send({ a: 'start', v: [p.x, p.y] })).toBe(true);
+      expect(g.view.step).toBe('identify-target');
+
+      // Mission 1: deliberate miss and early ineffective 임무끝 before observation steps are done.
+      callFor(g, 'ffe', () => g.grid(60, 0));
+      g.until(() => g.sim.state.radio.stage === 'effect');
+      expect(g.send(EOM('ineffective'))).toBe(true);
+      expect(g.sim.state.missions.length).toBe(1);
+
+      // Mission 2: second direct 효력사 call; complete identify + lase while Mission 2 is still in wait.
+      callFor(g, 'ffe');
+      expect(g.sim.state.missions.length).toBe(2);
+      expect(g.sim.state.radio.stage).toBe('wait');
+      g.send(BINO_ON);
+      g.until(() => g.sim.state.platoons[0]!.members.some((m) => m.vis));
+      expect(g.send({ a: 'id', v: g.aim() })).toBe(true);
+      expect(g.send({ a: 'lase', v: g.aim() })).toBe(true);
+      expect(g.sim.state.radio.stage).toBe('wait');
+      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.waitFdc });
+
+      g.until(() => g.sim.state.radio.stage === 'flight');
+      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.ffeFlight });
+
+      g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
+      expect(g.sim.state.radio.stage).toBe('effect');
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom') });
+      expect(g.steps).toEqual(IDS.filter((id) => id !== 'send-corr' && id !== 'review-debrief'));
+    }, 60_000);
+
     test('튜토리얼 각본: 우회 3 — 극좌표 표적위치를 받고, 지명사는 준비 쏴를 가리킨다', async () => {
       const g = await tutorial(field);
       observe(g);
