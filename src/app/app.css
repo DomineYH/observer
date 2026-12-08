@@ -209,6 +209,7 @@ dialog.quickref {
   overflow: auto;
   font-size: 12.5px;
   line-height: 1.4;
+  word-break: keep-all;
 }
 dialog.quickref::backdrop {
   background: rgba(0, 0, 0, 0.72);
@@ -247,7 +248,7 @@ dialog.quickref::backdrop {
 }
 .quickref-flow li {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: 162px minmax(0, 1fr);
   gap: 6px;
   align-items: baseline;
 }
@@ -319,6 +320,9 @@ dialog.quickref::backdrop {
 }
 .quickref-term dd {
   margin: 0;
+}
+.quickref-sample {
+  margin-top: 2px;
 }
 .hb-toggle,
 .lower-tabs {

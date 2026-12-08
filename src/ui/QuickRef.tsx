@@ -260,10 +260,10 @@ function QuickRefBody({ content }: { content: QuickRefData }) {
               <dd>
                 {t.summary}
                 {t.sample && (
-                  <>
-                    {' '}
+                  <div className="quickref-sample">
+                    <span className="quickref-tag">예</span>
                     <code className="quickref-say">{t.sample}</code>
-                  </>
+                  </div>
                 )}
               </dd>
             </div>
