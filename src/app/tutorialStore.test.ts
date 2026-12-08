@@ -3,6 +3,7 @@ import { tutorialOf } from '@content/tutorial';
 import { memoryStorage } from '../../tests/acceptance/storage';
 import { flatTerrain } from '../../tests/acceptance/terrain';
 import { createTutorialProgress } from './tutorial';
+import { createTutorialController } from './tutorialController';
 import {
   createTutorialResetState,
   isTutorialSearch,
@@ -216,5 +217,61 @@ describe('튜토리얼 부팅·인페이지 다시 하기·자동 일시정지 �
     expect(reset.lastHit).toBeUndefined();
     expect(reset.tab).toBe('input');
     expect(reset.progress).toEqual(createTutorialProgress());
+  });
+
+  test('createTutorialController는 진입 상태·탭 동기화·다시 하기 스냅샷·자동 일시정지 해제를 일관되게 관리한다', () => {
+    const storage = memoryStorage();
+    let notified = 0;
+    let exited = 0;
+    const normal = createTutorialController({
+      isTutorial: false,
+      setup: null,
+      storage,
+      isNarrow: () => false,
+      notify: () => notified++,
+      onAutoPause: () => {},
+      onExit: () => exited++,
+    });
+    expect(normal.active).toBe(false);
+    expect(normal.entryState).toBe('first-visit');
+    normal.dismissEntry();
+    expect(normal.entryState).toBe('dismissed');
+    expect(notified).toBe(1);
+    expect(readTutorialRecord(storage)).toEqual({ version: 1, dismissed: true });
+
+    const setup = tutorialOf('mock');
+    const terrain = flatTerrain();
+    let narrow = true;
+    const tut = createTutorialController({
+      isTutorial: true,
+      setup,
+      storage,
+      isNarrow: () => narrow,
+      notify: () => notified++,
+      onAutoPause: () => {},
+      onExit: () => exited++,
+    });
+    const reset1 = tut.restart(terrain, 0);
+    expect(reset1).not.toBeNull();
+    expect(tut.reset.count).toBe(1);
+    expect(tut.reset.state).toBe(reset1);
+    tut.sync(reset1!.game.sim.state, reset1!.game.session.log, false);
+    expect(tut.view).toMatchObject({ step: 'pick-op', target: { kind: 'dom', key: 'tab-map' } });
+
+    tut.setTab('map', reset1!.game.sim.state, reset1!.game.session.log, false);
+    expect(tut.view).toMatchObject({ step: 'pick-op', target: { kind: 'map-point', at: 'planned-op' } });
+    expect(tut.targetWorld(reset1!.game.sim.state)).toEqual({
+      x: reset1!.game.sim.state.platoons[0]!.x,
+      y: reset1!.game.sim.state.platoons[0]!.y,
+    });
+    expect(tut.lastImpactWorld(reset1!.game.sim.state)).toBeNull();
+
+    narrow = false;
+    const reset2 = tut.restart(terrain, reset1!.games);
+    expect(tut.reset.count).toBe(2);
+    expect(tut.reset.state).toBe(reset2);
+    expect(reset2!.games).toBe(2);
+    tut.exit();
+    expect(exited).toBe(1);
   });
 });

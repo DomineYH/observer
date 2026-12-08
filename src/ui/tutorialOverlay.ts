@@ -21,7 +21,7 @@ export interface ViewShown {
 
 export type HighlightGeometry =
   | { kind: 'box'; rect: ScreenRect; label?: string; tabOnly?: boolean }
-  | { kind: 'circle'; cx: number; cy: number; r: number; rect: ScreenRect; label?: string }
+  | { kind: 'circle'; cx: number; cy: number; r: number; label?: string }
   | { kind: 'arrow'; dir: 'left' | 'right'; canvasRect: ScreenRect; rect: ScreenRect; label: string }
   | { kind: 'none' };
 
@@ -89,7 +89,6 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
       cx,
       cy,
       r,
-      rect: { x: cx - r, y: cy - r, w: r * 2, h: r * 2 },
       label: target.at === 'planned-op' ? '계획 관측소' : '표적',
     };
   }
@@ -113,7 +112,6 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
       cx,
       cy,
       r: VIEW_RING_PX,
-      rect: { x: cx - VIEW_RING_PX, y: cy - VIEW_RING_PX, w: VIEW_RING_PX * 2, h: VIEW_RING_PX * 2 },
       label: target.at === 'target' ? '적 보병' : '탄착',
     };
   }

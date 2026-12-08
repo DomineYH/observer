@@ -144,7 +144,7 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
       rect: { x: 32, y: 269, w: 148, h: 32 },
       label: '◀ 왼쪽으로 시선 돌리기',
     };
-    const circle: HighlightGeometry = { kind: 'circle', cx: 420, cy: 285, r: 26, rect: { x: 394, y: 259, w: 52, h: 52 }, label: '적 보병' };
+    const circle: HighlightGeometry = { kind: 'circle', cx: 420, cy: 285, r: 26, label: '적 보병' };
     expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, arrow)).toBe(true);
     expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, circle)).toBe(false);
     expect(isTargetOffFov({ kind: 'view-point', at: 'last-impact' }, arrow)).toBe(false);
@@ -166,7 +166,7 @@ describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
       { kind: 'box', rect: { x: 900, y: 620, w: 200, h: 36 } },
       { kind: 'box', rect: { x: 100, y: 310, w: 96, h: 40 }, tabOnly: true },
       { kind: 'box', rect: { x: 240, y: 780, w: 84, h: 30 }, label: '전체 지도' },
-      { kind: 'circle', cx: 420, cy: 620, r: 24, rect: { x: 396, y: 596, w: 48, h: 48 }, label: '계획 관측소' },
+      { kind: 'circle', cx: 420, cy: 620, r: 24, label: '계획 관측소' },
       { kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 왼쪽으로 시선 돌리기' },
       { kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '오른쪽으로 시선 돌리기 ▶' },
     ];
@@ -186,7 +186,7 @@ describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
   });
 
   test('map-point/view-point 원과 시야각 밖 좌/우 화살표를 그린다', () => {
-    const circleHtml = svgOf({ kind: 'circle', cx: 420, cy: 620, r: 24, rect: { x: 396, y: 596, w: 48, h: 48 }, label: '계획 관측소' });
+    const circleHtml = svgOf({ kind: 'circle', cx: 420, cy: 620, r: 24, label: '계획 관측소' });
     expect(circleHtml).toContain('<circle');
     expect(circleHtml).toContain('cx="420"');
     expect(circleHtml).toContain('cy="620"');

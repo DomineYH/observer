@@ -52,19 +52,8 @@ import { startLoop, stretchOf, timescaleOf } from './loop';
 import { prepLimit } from './prepLimit';
 import { submissionOf } from './records';
 import { chooseSeed, dailyCandidates, dailyScenario, dailySeed, kstDate, placementFor } from './seed';
-import { advanceTutorial, createTutorialProgress, type TutorialProgress, type TutorialUiState, type TutorialView } from './tutorial';
-import {
-  createTutorialResetState,
-  isTutorialSearch,
-  markTutorialCompleted,
-  markTutorialDismissed,
-  shouldLiftTutorialAutoPause,
-  tutorialEntryState,
-  tutorialGameInit,
-  tutorialStartHref,
-  type KeyValueStorage,
-  type TutorialEntryState,
-} from './tutorialStore';
+import { createTutorialController, safeLocalStorage } from './tutorialController';
+import { isTutorialSearch, tutorialGameInit } from './tutorialStore';
 import './app.css';
 
 const backend = selectBackend(import.meta.env.VITE_OBSERVER_BACKEND);
@@ -113,18 +102,14 @@ const subscribe = (l: () => void) => {
 };
 // 배속 and 일시정지: how fast the loop steps, never an input (spec: not recorded). A new object on each change.
 let pace: { speed: Speed; paused: boolean } = { speed: tutorialSetup ? tutorialSetup.initialSpeed : 2, paused: false };
-let autoPausedByTutorial = false;
 const setPace = (p: Partial<typeof pace>) => {
-  if (p.paused === false) autoPausedByTutorial = false;
+  if (p.paused === false) tutorial.clearAutoPause();
   pace = { ...pace, ...p };
   listeners.forEach((l) => l());
 };
 const send = (input: Parameters<typeof game.session.send>[0]) => {
   game.session.send(input);
-  if (isTutorial && shouldLiftTutorialAutoPause(autoPausedByTutorial, input)) {
-    autoPausedByTutorial = false;
-    if (pace.paused) setPace({ paused: false });
-  }
+  if (tutorial.liftAutoPause(input) && pace.paused) setPace({ paused: false });
 };
 // The observation view draws every frame; the other panels read state at the publish rate.
 const frameListeners = new Set<(now: number) => void>();
@@ -134,13 +119,6 @@ const onFrame = (draw: (now: number) => void) => {
 };
 // 계정 and 기록 보관소 (M1: this browser's storage). Until a callsign is set the radio uses the placeholder 갈매기.
 // NAMES is one object the sound holds too, so a new callsign reaches it in place.
-const tutorialStorage: KeyValueStorage | null = (() => {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-})();
 const account = mockAccount(localStorage);
 const archive = mockArchive(localStorage, (x) => validateReplay(x).ok); // the sim's 재생 자료 format check
 const NAMES = { callsign: (await account.callsign()) ?? '갈매기', gridLetters: terrain.grid.letters };
@@ -182,36 +160,20 @@ const watchNarrow = (l: () => void) => {
   NARROW.addEventListener('change', l);
   return () => NARROW.removeEventListener('change', l);
 };
-// 튜토리얼 각본 상태 (#235): advanced synchronously in step() before React renders, and on tab/viewport/restart changes.
-let tutorialProgress: TutorialProgress = createTutorialProgress();
-let tutorialUi: TutorialUiState = { narrow: NARROW.matches, tab: 'input', debriefOpen: false };
-let tutorialView: TutorialView | null = null;
-let tutorialResets = 0;
-const syncTutorial = (notify = false) => {
-  if (!isTutorial) return;
-  const prevStep = tutorialProgress.step;
-  const prevStatus = tutorialProgress.status;
-  const nextUi: TutorialUiState = { narrow: NARROW.matches, tab: tutorialUi.tab, debriefOpen: result !== null };
-  tutorialUi = nextUi;
-  const advanced = advanceTutorial(tutorialProgress, game.sim.state, game.session.log, nextUi);
-  tutorialProgress = advanced.progress;
-  tutorialView = advanced.view;
-  if (advanced.view.shouldAutoPause) {
-    autoPausedByTutorial = true;
+const tutorial = createTutorialController({
+  isTutorial,
+  setup: tutorialSetup,
+  storage: safeLocalStorage(),
+  isNarrow: () => NARROW.matches,
+  notify: () => listeners.forEach((l) => l()),
+  onAutoPause: () => {
     pace = { ...pace, paused: true };
-    notify = true;
-  }
-  if (advanced.view.completedNow) {
-    markTutorialCompleted(tutorialStorage);
-    notify = true;
-  } else if (advanced.progress.step !== prevStep || advanced.view.status !== prevStatus) {
-    notify = true;
-  }
-  if (notify) listeners.forEach((l) => l());
-};
-if (isTutorial) {
-  syncTutorial(false);
-  NARROW.addEventListener('change', () => syncTutorial(true));
+  },
+  onExit: () => location.assign('./'),
+});
+if (tutorial.active) {
+  tutorial.sync(game.sim.state, game.session.log, false);
+  NARROW.addEventListener('change', () => tutorial.sync(game.sim.state, game.session.log, result !== null, true));
 }
 // 무전 기록: a new array on every append, so its identity is a valid snapshot.
 let log: readonly LogLine[] = [];
@@ -225,7 +187,7 @@ const step = () => {
   const due = game.sim.state.reportDue;
   const events = game.session.step();
   submitOnEnd();
-  syncTutorial();
+  tutorial.sync(game.sim.state, game.session.log, result !== null);
   const s = game.sim.state;
   sound.hear(events, s);
   const lines: LogLine[] = [];
@@ -313,36 +275,22 @@ function changeGun(id: string): void {
 
 /** 인페이지 튜토리얼 다시 하기 (#226, #235): reuses the loaded terrain and resets game, pace, log, screen state, and script. */
 function restartTutorial(): void {
-  if (!tutorialSetup) return;
-  const next = createTutorialResetState(tutorialSetup, terrain, games);
+  const next = tutorial.restart(terrain, games);
+  if (!next) return;
   game = next.game;
   games = next.games;
   result = next.result;
   pace = next.pace;
-  autoPausedByTutorial = next.autoPaused;
   log = next.log;
   started = next.started;
   colours = terrainColours(terrain, next.game.init.weather);
-  tutorialProgress = next.progress;
-  tutorialUi = { narrow: NARROW.matches, tab: next.tab, debriefOpen: false };
-  tutorialResets++;
   sound.hush(true);
   sound.hush(false);
   talk.reset();
-  syncTutorial(true);
+  tutorial.sync(game.sim.state, game.session.log, false, true);
 }
-
-function exitTutorial(): void {
-  location.assign('./');
-}
-const tutorialTargetWorld = () => {
-  const p = game.sim.state.platoons[0];
-  return p ? { x: p.x, y: p.y } : null;
-};
-const tutorialLastImpactWorld = () => {
-  const imp = game.sim.state.missions.at(-1)?.impacts.at(-1);
-  return imp ? { x: imp.x, y: imp.y } : null;
-};
+const tutorialTargetWorld = () => tutorial.targetWorld(game.sim.state);
+const tutorialLastImpactWorld = () => tutorial.lastImpactWorld(game.sim.state);
 const showFps = new URLSearchParams(location.search).get('fps') === '1'; // 사람 검수용 fps 표시
 
 function App() {
@@ -351,10 +299,10 @@ function App() {
   const [tab, setTab] = useState<Tab>('input'); // 아래 탭 on a narrow screen
   const [pin, setPin] = useState<Pin | null>(null); // the 좌표자
   const [transfer, setTransfer] = useState<{ e: number; n: number } | null>(null); // the 좌표자 sent to the open form
-  const [entryState, setEntryState] = useState<TutorialEntryState>(() => (isTutorial ? 'dismissed' : tutorialEntryState(tutorialStorage)));
-  const tutorial = useSyncExternalStore(subscribe, () => tutorialView);
-  const resetCount = useSyncExternalStore(subscribe, () => tutorialResets);
-  const [seenReset, setSeenReset] = useState(resetCount);
+  const entryState = useSyncExternalStore(subscribe, () => tutorial.entryState);
+  const tutorialView = useSyncExternalStore(subscribe, () => tutorial.view);
+  const tutorialReset = useSyncExternalStore(subscribe, () => tutorial.reset);
+  const [seenReset, setSeenReset] = useState(tutorialReset.count);
   const mapViewRef = useRef<MapView>(FULL_VIEW);
   const viewShownRef = useRef<{ geom: ViewGeometry; w: number } | null>(null);
   const [offFov, setOffFov] = useState(false);
@@ -386,27 +334,27 @@ function App() {
   // The last lase that met something, as the demo keeps R.lastLase (1069): the simulation keeps five, misses included.
   const newestHit = sim.state.lases.find((l) => l.range);
   const [lastHit, setLastHit] = useState(newestHit);
-  if (resetCount !== seenReset) {
-    setSeenReset(resetCount);
-    setTab('input');
-    setPin(null);
-    setTransfer(null);
-    setHeld(null);
-    setLastHit(undefined);
+  if (tutorialReset.count !== seenReset) {
+    setSeenReset(tutorialReset.count);
+    const r = tutorialReset.state;
+    if (r) {
+      setTab(r.tab);
+      setPin(r.pin);
+      setTransfer(r.transfer);
+      setHeld(r.held);
+      setLastHit(r.lastHit);
+    }
     setSpoken(null);
     setOffFov(false);
   }
   useEffect(() => {
     viewShownRef.current = null;
-  }, [resetCount]);
+  }, [tutorialReset.count]);
   if (impact && impact !== held?.impact) setHeld({ impact, help: suggestion(deviation(sim.state)) });
   if (newestHit && newestHit !== lastHit) setLastHit(newestHit);
   const selectTab = (next: Tab) => {
     setTab(next);
-    if (isTutorial) {
-      tutorialUi = { ...tutorialUi, tab: next };
-      syncTutorial(true);
-    }
+    tutorial.setTab(next, game.sim.state, game.session.log, result !== null);
   };
   // Every form starts again whenever the demo calls renderComposer for it: a mode change, a 교신 단계 change, the post
   // setting off, arriving or set up, 위치 보고 owed or skipped, each pause toggle, and a lase hit at 표적위치. Never on a
@@ -454,11 +402,11 @@ function App() {
           lines={lines}
           laserLimit={init.combat?.numbers.laserLimit}
           tutorial={
-            isTutorial && tutorial
+            isTutorial && tutorialView
               ? {
-                  status: tutorial.status === 'complete' ? 'complete' : 'incomplete',
+                  status: tutorialView.status === 'complete' ? 'complete' : 'incomplete',
                   onRestart: restartTutorial,
-                  onExit: exitTutorial,
+                  onExit: tutorial.exit,
                 }
               : undefined
           }
@@ -518,11 +466,8 @@ function App() {
           {!isTutorial && phase === 'prep' && (
             <TutorialEntry
               state={entryState}
-              onStart={() => location.assign(tutorialStartHref(location.search))}
-              onDismiss={() => {
-                markTutorialDismissed(tutorialStorage);
-                setEntryState('dismissed');
-              }}
+              onStart={() => location.assign(tutorial.startHref(location.search))}
+              onDismiss={tutorial.dismissEntry}
             />
           )}
           <PrepPanel
@@ -558,7 +503,7 @@ function App() {
         </div>
         <div data-panel="map" hidden={covered}>
           <MapPanel
-            key={resetCount}
+            key={tutorialReset.count}
             terrain={terrain}
             scenario={scenario}
             state={sim.state}
@@ -588,14 +533,14 @@ function App() {
       </div>
     </>
   );
-  if (isTutorial && tutorial) {
+  if (isTutorial && tutorialView) {
     return (
       <div className="tutorial-shell" data-ended={ended ? 'true' : undefined}>
-        <TutorialBar view={tutorial} outOfView={offFov} onRestart={restartTutorial} onExit={exitTutorial} />
+        <TutorialBar view={tutorialView} outOfView={offFov} onRestart={restartTutorial} onExit={tutorial.exit} />
         <TutorialOverlay
-          step={tutorial.step}
-          target={tutorial.target}
-          hide={tutorial.hideStrip}
+          step={tutorialView.step}
+          target={tutorialView.target}
+          hide={tutorialView.hideStrip}
           terrain={terrain}
           plannedOp={scenario.plannedOp}
           targetWorld={tutorialTargetWorld}

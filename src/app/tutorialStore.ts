@@ -2,6 +2,7 @@
 // URL helpers (`?tutorial=1`), and in-page restart state construction (no module-level mutable state).
 import type { Input, SimInit, TerrainData } from '@sim';
 import type { TutorialSetup } from '@content/tutorial';
+import type { TutorialEntryState } from '@ui/TutorialEntry';
 import { newGame, type Game } from './game';
 import { timescaleOf } from './loop';
 import { createTutorialProgress, type TutorialProgress } from './tutorial';
@@ -16,7 +17,7 @@ export interface TutorialRecord {
   dismissed?: boolean;
 }
 
-export type TutorialEntryState = 'first-visit' | 'dismissed' | 'completed';
+export type { TutorialEntryState };
 export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);

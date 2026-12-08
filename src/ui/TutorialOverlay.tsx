@@ -25,11 +25,26 @@ function rectOfElement(el: Element | null): ScreenRect | null {
   return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
 
+const queryAnchor = (key: HighlightAnchor): Element | null => document.querySelector(`[data-tutorial="${key}"]`);
+const queryMapCanvas = (): Element | null => document.querySelector('canvas[aria-label="지도"]');
+const queryViewCanvas = (): Element | null => document.querySelector('canvas[aria-label="관측 화면"]');
+
 function targetElement(target: TargetRef): Element | null {
-  if (target.kind === 'dom') return document.querySelector(`[data-tutorial="${target.key}"]`);
-  if (target.kind === 'map-point') return document.querySelector('canvas[aria-label="지도"]');
-  if (target.kind === 'view-point') return document.querySelector('canvas[aria-label="관측 화면"]');
+  if (target.kind === 'dom') return queryAnchor(target.key);
+  if (target.kind === 'map-point') return queryMapCanvas();
+  if (target.kind === 'view-point') return queryViewCanvas();
   return null;
+}
+
+function LabelPill({ x, y, label }: { x: number; y: number; label: string }) {
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      <rect x={-52} y={-11} width={104} height={20} rx={4} fill={LABEL_BG} stroke={CYAN} strokeWidth={1} />
+      <text x={0} y={3} textAnchor="middle" fill={LABEL_TEXT} fontSize={11} fontFamily="ui-monospace, monospace">
+        {label}
+      </text>
+    </g>
+  );
 }
 
 /** True only when an off-FOV arrow points at the Step 3 enemy target (never Step 8 last-impact). */
@@ -70,14 +85,11 @@ export function TutorialOverlaySvg({ highlight, viewport }: { highlight: Highlig
             strokeDasharray="4 4"
           />
           {highlight.label && (
-            <g
-              transform={`translate(${Math.min(viewport.w - 64, Math.max(64, highlight.cx))}, ${Math.max(20, highlight.cy - highlight.r - 16)})`}
-            >
-              <rect x={-52} y={-11} width={104} height={20} rx={4} fill={LABEL_BG} stroke={CYAN} strokeWidth={1} />
-              <text x={0} y={3} textAnchor="middle" fill={LABEL_TEXT} fontSize={11} fontFamily="ui-monospace, monospace">
-                {highlight.label}
-              </text>
-            </g>
+            <LabelPill
+              x={Math.min(viewport.w - 64, Math.max(64, highlight.cx))}
+              y={Math.max(20, highlight.cy - highlight.r - 16)}
+              label={highlight.label}
+            />
           )}
         </g>
       )}
@@ -99,14 +111,11 @@ export function TutorialOverlaySvg({ highlight, viewport }: { highlight: Highlig
               strokeWidth={2.5}
             />
             {highlight.label && !highlight.tabOnly && (
-              <g
-                transform={`translate(${Math.min(viewport.w - 64, Math.max(64, rect.x + rect.w / 2))}, ${Math.max(18, rect.y - pad - 14)})`}
-              >
-                <rect x={-52} y={-11} width={104} height={20} rx={4} fill={LABEL_BG} stroke={CYAN} strokeWidth={1} />
-                <text x={0} y={3} textAnchor="middle" fill={LABEL_TEXT} fontSize={11} fontFamily="ui-monospace, monospace">
-                  {highlight.label}
-                </text>
-              </g>
+              <LabelPill
+                x={Math.min(viewport.w - 64, Math.max(64, rect.x + rect.w / 2))}
+                y={Math.max(18, rect.y - pad - 14)}
+                label={highlight.label}
+              />
             )}
           </g>
         );
@@ -210,9 +219,9 @@ export function TutorialOverlay({
     const compute = () => {
       const { target: t, terrain: terr, plannedOp: op, targetWorld: tw, lastImpactWorld: lw, onOffFov: notifyOffFov } = liveRefs.current;
       const next = resolveHighlight(t, {
-        domRect: (key: HighlightAnchor) => rectOfElement(document.querySelector(`[data-tutorial="${key}"]`)),
-        mapCanvasRect: rectOfElement(document.querySelector('canvas[aria-label="지도"]')),
-        viewCanvasRect: rectOfElement(document.querySelector('canvas[aria-label="관측 화면"]')),
+        domRect: (key: HighlightAnchor) => rectOfElement(queryAnchor(key)),
+        mapCanvasRect: rectOfElement(queryMapCanvas()),
+        viewCanvasRect: rectOfElement(queryViewCanvas()),
         terrain: terr,
         mapView: mapViewRef.current,
         viewShown: viewShownRef.current,

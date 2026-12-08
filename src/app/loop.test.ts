@@ -160,15 +160,18 @@ test('루프: 프레임 도중 일시정지되면 같은 프레임의 남은 틱
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((frame = f), 1));
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.spyOn(performance, 'now').mockReturnValue(0);
-  const run = (pauseAt: number) => {
-    let speed = 8;
-    let steps = 0;
-    const stop = startLoop(() => (++steps === pauseAt ? (speed = 0) : 0), () => {}, () => speed);
-    frame(100);
-    stop();
-    return steps;
-  };
-  expect([run(3), run(1), run(16), run(99)]).toEqual([3, 1, 16, 16]);
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  try {
+    const run = (pauseAt: number) => {
+      let speed = 8;
+      let steps = 0;
+      const stop = startLoop(() => (++steps === pauseAt ? (speed = 0) : 0), () => {}, () => speed);
+      frame(100);
+      stop();
+      return steps;
+    };
+    expect([run(3), run(1), run(16), run(99)]).toEqual([3, 1, 16, 16]);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });
