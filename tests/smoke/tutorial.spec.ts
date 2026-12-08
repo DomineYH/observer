@@ -311,3 +311,24 @@ test('스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지�
   }
   await everyControlNamed(page);
 });
+
+test('스모크: 튜토리얼 차단 저장소 — localStorage 접근이 SecurityError를 던져도 부팅된다', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+  });
+
+  await page.goto('/?tutorial=1');
+  const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText('튜토리얼 1/10');
+  await expect(bar).toContainText('관측소 고르기');
+  await expect(page.locator('svg[data-tutorial-overlay="true"] circle.tutorial-ring')).toHaveCount(1);
+  expect(pageErrors).toEqual([]);
+});
