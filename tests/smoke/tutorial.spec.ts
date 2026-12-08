@@ -271,7 +271,7 @@ test('스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지�
   expect(Math.abs(ringBox.y - (mapTabBox.y - 2))).toBeLessThanOrEqual(2);
   expect(Math.abs(ringBox.w - (mapTabBox.width + 4))).toBeLessThanOrEqual(2);
   expect(Math.abs(ringBox.h - (mapTabBox.height + 4))).toBeLessThanOrEqual(2);
-  expect(ringBox.y).toBeGreaterThanOrEqual(laserBox.y + laserBox.height - 3);
+  expect(ringBox.y).toBeGreaterThanOrEqual(laserBox.y + laserBox.height);
 
   // Sticky top strip does not clip lower tabs or push them past the 844 px viewport.
   expect(barBox.y).toBeGreaterThanOrEqual(0);
@@ -296,9 +296,15 @@ test('스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지�
   expect(tabsAfter.y).toBeGreaterThanOrEqual(barAfter.y + barAfter.height - 1);
   expect(tabsAfter.y + tabsAfter.height).toBeLessThanOrEqual(844);
 
+  const layout = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    scrollY: window.scrollY,
+  }));
+  expect(layout.scrollHeight).toBeLessThanOrEqual(844);
+  expect(layout.scrollY).toBe(0);
+
   for (const name of ['확대', '축소', '전체 지도', '관측소로']) {
     const btn = page.getByRole('button', { name, exact: true });
-    await btn.scrollIntoViewIfNeeded();
     const b = (await btn.boundingBox())!;
     expect(b.y, `${name} top`).toBeGreaterThanOrEqual(tabsAfter.y + tabsAfter.height - 1);
     expect(b.y + b.height, `${name} bottom`).toBeLessThanOrEqual(844);

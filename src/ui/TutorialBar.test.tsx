@@ -120,6 +120,23 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     const hidden = renderToStaticMarkup(<TutorialBar view={makeView({ stepIndex: 9, section: 4, status: 'complete', hideStrip: true })} onRestart={() => {}} onExit={() => {}} />);
     expect(hidden).toBe('');
   });
+
+  test('시야각 밖 보병 안내 문구는 표적 식별(view-point target)에서만 표시하고 탄착(last-impact)에서는 표시하지 않는다', () => {
+    const step3View = {
+      ...makeView({ stepIndex: 2, section: 2, title: '표적 식별' }),
+      target: { kind: 'view-point' as const, at: 'target' as const },
+    };
+    const step8View = {
+      ...makeView({ stepIndex: 7, section: 3, title: '수정 및 효력사 요청', note: TUTORIAL_HINTS.inFlight }),
+      target: { kind: 'view-point' as const, at: 'last-impact' as const },
+    };
+    const step3Html = renderToStaticMarkup(<TutorialBar view={step3View} outOfView onRestart={() => {}} onExit={() => {}} />);
+    expect(step3Html).toContain(TUTORIAL_HINTS.outOfView);
+
+    const step8Html = renderToStaticMarkup(<TutorialBar view={step8View} outOfView onRestart={() => {}} onExit={() => {}} />);
+    expect(step8Html).not.toContain(TUTORIAL_HINTS.outOfView);
+    expect(step8Html).toContain(TUTORIAL_HINTS.inFlight);
+  });
 });
 
 describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {

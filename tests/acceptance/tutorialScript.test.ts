@@ -58,6 +58,7 @@ async function tutorial(field: string, ui: Partial<TutorialUiState> = {}) {
   const g = {
     sim,
     sc,
+    terrain,
     screen,
     steps,
     get view() {
@@ -279,6 +280,72 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'call-fire', target: COMPOSER, note: undefined });
       expect(g.send({ a: 'call', v: ['adjust'] })).toBe(true);
       expect(g.view.step).toBe('send-loc');
+    }, 60_000);
+
+    test('튜토리얼 각본: 우회 1(위치 보고 송신) — 복창 대기(wait) 중에는 pos-report 대신 대기 안내를 보여준다', async () => {
+      const g = await tutorial(field);
+      const p = g.sc.plannedOp;
+      const moved = { x: p.x + 60, y: p.y };
+      observe(g, moved);
+      g.until(() => g.sim.state.radio.stage === 'idle');
+      expect(g.view).toMatchObject({ step: 'call-fire', target: { kind: 'dom', key: 'pos-report' }, note: HINTS.reportDue });
+      const at = toGrid(moved.x, moved.y, g.terrain.grid);
+      expect(g.send({ a: 'pos', v: [at.e, at.n] })).toBe(true);
+      expect(g.sim.state.radio.stage).toBe('wait');
+      expect(g.sim.state.reportDue).toBe(true);
+      expect(g.view).toMatchObject({ step: 'call-fire', target: COMPOSER, note: HINTS.waitFdc });
+      g.until(() => g.sim.state.radio.stage === 'idle');
+      expect(g.sim.state.reportDue).toBe(false);
+      expect(g.view).toMatchObject({ step: 'call-fire', target: COMPOSER, note: undefined });
+    }, 60_000);
+
+    test('튜토리얼 각본: 지도 클릭 없이 곧바로 작전 개시해도 1단계에서 잠기지 않고 표적 식별로 진행한다', async () => {
+      const g = await tutorial(field);
+      const p = g.sc.plannedOp;
+      expect(g.view.step).toBe('pick-op');
+      expect(g.send({ a: 'start', v: [p.x, p.y] })).toBe(true);
+      expect(g.sim.state.picked).toBe(false);
+      expect(g.sim.state.phase).toBe('live');
+      expect(g.view).toMatchObject({ step: 'identify-target', section: 2, status: 'active', target: { kind: 'view-point', at: 'target' } });
+    }, 60_000);
+
+    test('튜토리얼 각본: send-eom은 effect 단계에서 endAt >= 0일 때만 일시정지 문구와 자동 일시정지를 낸다', async () => {
+      const g = await tutorial(field);
+      observe(g);
+      callFor(g, 'ffe', () => g.grid(60, 0));
+      g.until(() => g.sim.state.radio.stage === 'effect');
+      expect(g.view.step).toBe('send-eom');
+
+      // endAt >= 0 outside effect (e.g. follow-up adjust round neutralized enemy while radio.stage === 'adjust'):
+      // clock is not paused and EffectForm is unmounted, so HINTS.paused must NOT be emitted.
+      const base = g.sim.state;
+      const inAdjust = advanceTutorial(
+        { step: 'send-eom', status: 'active', autoPausedForEom: false },
+        { ...base, endAt: 100, radio: { ...base.radio, stage: 'adjust' } },
+        [],
+        g.screen,
+      );
+      expect(inAdjust.view.shouldAutoPause).toBe(false);
+      expect(inAdjust.view.note).not.toBe(HINTS.paused);
+
+      // Boundary: effect stage at endAt === -1 (not paused, alive hint) vs endAt === 0 (paused, HINTS.paused).
+      const effectAlive = advanceTutorial(
+        { step: 'send-eom', status: 'active', autoPausedForEom: false },
+        { ...base, endAt: -1, radio: { ...base.radio, stage: 'effect' } },
+        [],
+        g.screen,
+      );
+      expect(effectAlive.view.shouldAutoPause).toBe(false);
+      expect(effectAlive.view.note).toBe(HINTS.alive);
+
+      const effectPaused = advanceTutorial(
+        { step: 'send-eom', status: 'active', autoPausedForEom: false },
+        { ...base, endAt: 0, radio: { ...base.radio, stage: 'effect' } },
+        [],
+        g.screen,
+      );
+      expect(effectPaused.view.shouldAutoPause).toBe(true);
+      expect(effectPaused.view.note).toBe(HINTS.paused);
     }, 60_000);
 
     test('튜토리얼 각본: 우회 2 — 바로 효력사를 부르면 수정 단계를 건너뛴다', async () => {

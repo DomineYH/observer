@@ -231,6 +231,36 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     expect(onLeftEdge.kind).toBe('circle');
     const pastLeftEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x - 201, y: op.y + 200 } }));
     expect(pastLeftEdge).toMatchObject({ kind: 'arrow', dir: 'left' });
+
+    // Zero-width guard boundary (lock shown.w <= 0 vs < 0): w === 0 falls back to canvas box without NaN; w === 1 projects normally.
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: { ...exactShown, w: 0 } }))).toEqual({
+      kind: 'box',
+      rect: VIEW_RECT,
+    });
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: { ...exactShown, w: -1 } }))).toEqual({
+      kind: 'box',
+      rect: VIEW_RECT,
+    });
+    const onePxShown: ViewShown = {
+      w: 1,
+      geom: { eye: eyeAt(TERRAIN, op), h: 0, focal: 1, cx: 0.5, hor: 0.5 },
+    };
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: onePxShown, targetWorld: { x: op.x, y: op.y + 200 } })).kind).toBe('circle');
+
+    // Exact vertical FOV boundary (lock pr.sy >= 0 and pr.sy <= bufH where bufH = 270) + turnDirection delta === 0 boundary.
+    // On flatTerrain, target at (op.x, op.y + 200) with h = 0 has lat = 0 (delta === 0) and sy === hor exactly.
+    const straightAhead = { x: op.x, y: op.y + 200 };
+    const shownAtHor = (hor: number): ViewShown => ({ w: 480, geom: { ...exactShown.geom, hor } });
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(0), targetWorld: straightAhead })).kind).toBe('circle');
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: straightAhead }))).toMatchObject({
+      kind: 'arrow',
+      dir: 'right',
+    });
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(270), targetWorld: straightAhead })).kind).toBe('circle');
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(271), targetWorld: straightAhead }))).toMatchObject({
+      kind: 'arrow',
+      dir: 'right',
+    });
   });
 
   test('뷰포트 밖 판정 경계 잠금 (상단 sticky 띠 높이 포함)', () => {
