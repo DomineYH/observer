@@ -72,7 +72,7 @@ test('교신 빠른 참조: 6단계 사격 임무 예문, 포병 숫자표(0-9),
     '전이, 표적번호 알파브라보 하나공공하나, 방향 하나여섯공공, 우로 여섯십, 늘리기 둘백, 미상 표적, 포대 삼발, 효력사, 이상.',
   );
   expect(term.position_report!.sample).toBe(
-    '기러기, 여기는 갈매기, 관측소 이동 끝, 현 위치 찰리호텔 넷하나둘공 삼둘팔공, 이상.',
+    '기러기, 여기는 갈매기, 관측소 이동 끝, 현 위치 좌표 찰리호텔 넷하나둘공 삼둘팔공, 이상.',
   );
   expect(term.combat_readback!.summary).toContain('사격지휘통보');
   expect(term.combat_readback!.summary).toContain('하나발 떳다');
@@ -84,7 +84,7 @@ test('교신 빠른 참조: 6단계 사격 임무 예문, 포병 숫자표(0-9),
   expect(ab.phonetic.filter((p) => p.active).map((p) => p.letter)).toEqual(['A', 'B']);
   expect(ab.rules.find((r) => r.id === 'phonetic')?.spoken).toBe('알파브라보');
   expect(ab.flow.find((s) => s.id === 'location')?.samples[0]?.text).toBe('좌표 알파브라보 넷칠둘공 삼공오공, 이상.');
-  expect(ab.terms.find((t) => t.id === 'position_report')?.sample).toContain('현 위치 알파브라보');
+  expect(ab.terms.find((t) => t.id === 'position_report')?.sample).toContain('현 위치 좌표 알파브라보');
 });
 
 test('교신 빠른 참조: ADR 0004 단일 원천 — RADIO_GRAMMAR 변경이 즉시 반영된다', () => {
