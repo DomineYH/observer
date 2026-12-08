@@ -251,20 +251,23 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     };
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: onePxShown, targetWorld: { x: op.x, y: op.y + 200 } })).kind).toBe('circle');
 
-    // Exact vertical FOV boundary (lock pr.sy >= 0 and pr.sy <= bufH where bufH = 270) + turnDirection delta === 0 boundary.
-    // On flatTerrain, target at (op.x, op.y + 200) with h = 0 has lat = 0 (delta === 0) and sy === hor exactly.
+    // Exact vertical FOV boundary (lock pr.sy >= 0 and pr.sy <= bufH where bufH = 270):
+    // When azimuth is already in frame (lat = 0, sx = 240), pitch-only loss produces up/down arrows instead of a horizontal one.
     const straightAhead = { x: op.x, y: op.y + 200 };
     const shownAtHor = (hor: number): ViewShown => ({ w: 480, geom: { ...exactShown.geom, hor } });
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(0), targetWorld: straightAhead })).kind).toBe('circle');
-    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: straightAhead }))).toMatchObject({
-      kind: 'arrow',
-      dir: 'right',
-    });
+    const above = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: straightAhead }));
+    expect(above).toMatchObject({ kind: 'arrow', dir: 'up', label: '▲ 위로 시선 올리기' });
+    if (above.kind === 'arrow') expect(above.rect.y).toBe(VIEW_RECT.y + 12);
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(270), targetWorld: straightAhead })).kind).toBe('circle');
-    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(271), targetWorld: straightAhead }))).toMatchObject({
-      kind: 'arrow',
-      dir: 'right',
-    });
+    const below = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(271), targetWorld: straightAhead }));
+    expect(below).toMatchObject({ kind: 'arrow', dir: 'down', label: '▼ 아래로 시선 내리기' });
+    if (below.kind === 'arrow') expect(below.rect.y).toBe(VIEW_RECT.y + VIEW_RECT.h - 32 - 12);
+
+    // When both azimuth and pitch are out of frame, horizontal turn still leads.
+    expect(
+      resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: { x: op.x + 201, y: op.y + 200 } })),
+    ).toMatchObject({ kind: 'arrow', dir: 'right' });
   });
 
   test('뷰포트 밖 판정 경계 잠금 (상단 sticky 띠 높이 포함)', () => {
