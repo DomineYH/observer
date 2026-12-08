@@ -25,6 +25,7 @@ const SKY: Input = { a: 'lase', v: [32000, 2000] }; // 200 mils up: nothing refl
 const DESC = desc(3, 'none', 'ready', 0, 'infantry', 'moving', 'platoon');
 const DESC_AMC = desc(3, 'none', 'amc', 0, 'infantry', 'moving', 'platoon');
 const COMPOSER = { kind: 'dom', key: 'composer' };
+const stepInst = (id: StepId) => TUTORIAL_STEPS.find((s) => s.id === id)!.instruction;
 
 const terrains = new Map<string, Promise<TerrainData>>();
 const terrainOf = (field: string, seed: number) => {
@@ -402,23 +403,36 @@ for (const field of FIELDS) {
       expect(g.view.step).toBe('send-eom');
     }, 60_000);
 
-    test('튜토리얼 각본: 우회 5 — 효력사로 적이 살아 있으면 멈추지 않고 마무리 사격을 안내하며, 임무끝만으로 끝나지 않는다', async () => {
+    test('튜토리얼 각본: 우회 5 — 효력사로 적이 살아 있으면 멈추지 않고 마무리 사격을 안내하며, 조기 임무끝 뒤에는 현재 무전 단계에 맞는 조작을 안내한다', async () => {
       const g = await tutorial(field);
       observe(g);
       callFor(g, 'ffe', () => g.grid(60, 0)); // 600 m east of the platoon
       g.until(() => g.sim.state.radio.stage === 'effect');
       expect(g.sim.state.endAt).toBe(-1);
       expect([g.paused, g.pauses]).toEqual([false, 0]);
-      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, note: HINTS.alive });
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom'), note: HINTS.alive });
       g.tick(); // the clock runs on
-      expect(g.send(EOM('ineffective'))).toBe(true); // 임무끝 with the platoon still up
-      expect(g.view).toMatchObject({ step: 'send-eom', status: 'active', note: HINTS.alive });
-      // 마무리 사격: a new mission onto the platoon, adjusted, then 효력사.
-      callFor(g, 'adjust');
+      expect(g.send(EOM('ineffective'))).toBe(true); // 임무끝 with the platoon still up -> radio returns to idle
+      expect(g.sim.state.radio.stage).toBe('idle');
+      expect(g.view).toMatchObject({ step: 'send-eom', status: 'active', target: COMPOSER, instruction: stepInst('call-fire') });
+      expect(g.view.note).not.toBe(HINTS.alive);
+      expect(g.view.note).toBeTruthy();
+      // 마무리 사격: follow the recovery instructions through call -> loc -> desc -> adjust -> ffe while keeping step monotonic.
+      expect(g.send({ a: 'call', v: ['adjust'] })).toBe(true);
+      expect(g.view).toMatchObject({ step: 'send-eom', note: HINTS.waitFdc });
+      g.until(() => g.sim.state.radio.stage === 'loc');
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-loc'), note: undefined });
+      expect(g.send(g.grid())).toBe(true);
+      g.until(() => g.sim.state.radio.stage === 'desc');
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-desc'), note: undefined });
+      expect(g.send(DESC)).toBe(true);
+      g.until(() => g.sim.state.radio.stage === 'flight');
+      expect(g.view).toMatchObject({ step: 'send-eom', instruction: stepInst('send-corr'), note: HINTS.inFlight });
       adjusting(g);
-      g.send(g.correction('ffe'));
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-corr'), note: undefined });
+      expect(g.send(g.correction('ffe'))).toBe(true);
       g.until(() => g.paused);
-      expect(g.view).toMatchObject({ step: 'send-eom', note: HINTS.paused });
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom'), note: HINTS.paused });
       expect(g.send(EOM('neutralized'))).toBe(true);
       expect(g.view.step).toBe('review-debrief');
     }, 60_000);
