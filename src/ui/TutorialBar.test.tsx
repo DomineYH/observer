@@ -151,6 +151,51 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     expect(isTargetOffFov({ kind: 'dom', key: 'composer' }, arrow)).toBe(false);
     expect(isTargetOffFov({ kind: 'none' }, arrow)).toBe(false);
   });
+
+  test('스크린 리더용 polite live region으로 현재 단계·지시 문구를 알리고 잦은 시야각 밖 조준 갱신은 제외한다', () => {
+    const extractLive = (html: string) => {
+      const m = html.match(/<[^>]*aria-live="polite"[^>]*>([\s\S]*?)<\/[a-z]+>/);
+      return m ? m[1]!.replace(/<[^>]*>/g, '').trim() : null;
+    };
+
+    const step5 = renderToStaticMarkup(
+      <TutorialBar
+        view={makeView({
+          stepIndex: 4,
+          section: 3,
+          title: '사격요구(경고명령)',
+          instruction: "입력기에서 경고명령 '조정'을 확인하고 '송신'을 누르세요.",
+          note: TUTORIAL_HINTS.waitFdc,
+          hiddenTabNote: TAB_NOTES.input,
+        })}
+        onRestart={() => {}}
+        onExit={() => {}}
+      />,
+    );
+    expect(step5).toContain('aria-live="polite"');
+    expect(step5).toContain('aria-atomic="true"');
+    const step5Live = extractLive(step5);
+    expect(step5Live).not.toBeNull();
+    expect(step5Live).toContain('튜토리얼 5/10');
+    expect(step5Live).toContain('사격요구(경고명령)');
+    expect(step5Live).toContain('경고명령');
+    expect(step5Live).toContain(TUTORIAL_HINTS.waitFdc);
+    expect(step5Live).toContain('입력');
+
+    // Frequent visual aiming updates (outOfView toggling) must stay out of the polite live region.
+    const step3View = {
+      ...makeView({ stepIndex: 2, section: 2, title: '표적 식별', instruction: '쌍안경을 켜고 강조된 적 보병을 눌러 표적으로 식별하세요.' }),
+      target: { kind: 'view-point' as const, at: 'target' as const },
+    };
+    const inViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} outOfView={false} onRestart={() => {}} onExit={() => {}} />);
+    const offViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} outOfView onRestart={() => {}} onExit={() => {}} />);
+    expect(offViewHtml).toContain(TUTORIAL_HINTS.outOfView);
+    const inViewLive = extractLive(inViewHtml);
+    const offViewLive = extractLive(offViewHtml);
+    expect(inViewLive).not.toBeNull();
+    expect(offViewLive).toBe(inViewLive);
+    expect(offViewLive).not.toContain(TUTORIAL_HINTS.outOfView);
+  });
 });
 
 describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
