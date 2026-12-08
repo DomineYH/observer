@@ -4,8 +4,10 @@ import type { Placement } from '../placement';
 const line = (...xy: [number, number][]): Point[] => xy.map(([x, y]) => ({ x, y }));
 
 /** 튜토리얼 배치 on 문경 지형 2판: `base-mungyeong`'s ground (posts in the 벌채 원, battery, 고정점, 전선, 아군 진지, 보급
- * 도로, 중앙 접근로 B) with one 적 보병 소대 on B from the start, no mortar and no 증원. The planned post lies 3.4 km
- * behind the 전선, past three 발각 반경, so the post is never found or fired on. Outside the 배치 목록. */
+ * 도로) with one 적 보병 소대 from the start, no mortar and no 증원. Its B is `base-mungyeong`'s 중앙 접근로 from (5600,
+ * 4680) on, 1.7 km: the first point the planned post sees a standing man on (the 1.3 km before it lie out of sight). The
+ * planned post lies 3.4 km behind the 전선, past three 발각 반경, so the post is never found or fired on. Outside the
+ * 배치 목록. */
 export const TUTORIAL_MUNGYEONG: Placement = {
   scenario: {
     id: 'tutorial-mungyeong',
@@ -18,7 +20,7 @@ export const TUTORIAL_MUNGYEONG: Placement = {
     friends: line([4580, 3250], [6490, 3410], [7180, 3800]),
     supplyRoad: 28,
     routes: {
-      B: line([5500, 5820], [5410, 5120], [5360, 4760], [5600, 4680], [5640, 4610], [5690, 4330], [5880, 4330], [5960, 4100], [6040, 3940], [6200, 3700], [6220, 3600], [6250, 3510], [6490, 3410]),
+      B: line([5600, 4680], [5640, 4610], [5690, 4330], [5880, 4330], [5960, 4100], [6040, 3940], [6200, 3700], [6220, 3600], [6250, 3510], [6490, 3410]),
     },
     nais: [{ x: 5560, y: 5800, r: 250, conf: 'high' }],
     intelRoutes: [{ route: 'B', conf: 'high' }],
