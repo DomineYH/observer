@@ -45,7 +45,7 @@ const SAMPLE_CALLSIGN = '갈매기';
 
 const say = (u: RadioUtterance, names: RadioNames): string => spoken(radioSentence(u, names));
 const phrase = (u: RadioUtterance, names: RadioNames): string => say(u, names).replace(/\.$/, '');
-const fdcBody = (kind: 'danger_close_applied' | 'danger_close_adjust_first' | 'danger_close_resend', names: RadioNames): string => {
+const fdcBody = (kind: 'danger_close_adjust_first' | 'danger_close_resend', names: RadioNames): string => {
   const header = `${names.callsign}, ${RADIO_GRAMMAR.here.text} ${RADIO_GRAMMAR.battery.text}, `;
   return phrase({ speaker: 'fdc', ending: 'none', kind }, names).replace(header, '');
 };
