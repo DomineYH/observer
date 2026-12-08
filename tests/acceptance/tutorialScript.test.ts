@@ -255,9 +255,12 @@ for (const field of FIELDS) {
       g.until(() => g.paused);
       g.resume(); // no 임무끝: the 8 s run out
       g.until(() => g.sim.state.phase === 'ended');
-      expect(g.view).toMatchObject({ step: 'send-eom', status: 'incomplete', note: HINTS.incomplete, shouldAutoPause: false });
+      expect(g.view).toMatchObject({ step: 'send-eom', status: 'incomplete', target: { kind: 'none' }, note: HINTS.incomplete, shouldAutoPause: false });
+      g.screen.narrow = true;
+      g.screen.tab = 'map';
+      expect(g.look()).toMatchObject({ step: 'send-eom', status: 'incomplete', target: { kind: 'none' }, hiddenTabNote: undefined });
       g.screen.debriefOpen = true;
-      expect(g.look()).toMatchObject({ step: 'send-eom', status: 'incomplete', completedNow: false });
+      expect(g.look()).toMatchObject({ step: 'send-eom', status: 'incomplete', target: { kind: 'none' }, completedNow: false });
     }, 60_000);
 
     test('튜토리얼 각본: 우회 1 — 계획 관측소와 50 m 넘게 떨어지면 위치 보고를 안내하고 경고명령으로 돌아온다', async () => {
@@ -265,6 +268,9 @@ for (const field of FIELDS) {
       const p = g.sc.plannedOp;
       observe(g, { x: p.x + 60, y: p.y });
       expect(g.sim.state.reportDue).toBe(true);
+      expect(g.sim.state.radio.stage).toBe('off');
+      // PositionForm is not mounted while radio is still checking in ('off'): wait note first, composer target.
+      expect(g.view).toMatchObject({ step: 'call-fire', target: COMPOSER, note: HINTS.radioCheck });
       g.until(() => g.sim.state.radio.stage === 'idle');
       expect(g.view).toMatchObject({ step: 'call-fire', target: { kind: 'dom', key: 'pos-report' }, note: HINTS.reportDue });
       expect(g.send({ a: 'call', v: ['adjust'] })).toBe(false); // no 사격요구 before the report

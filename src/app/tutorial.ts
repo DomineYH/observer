@@ -72,7 +72,15 @@ const RULES: Record<StepId, StepRule> = {
   'call-fire': {
     done: ({ s }) => s.missions.length >= 1,
     // 우회 1: away from the planned post no 사격요구 is taken until the 위치 보고 is sent or skipped.
-    guide: ({ s }) => (s.reportDue ? { target: { kind: 'dom', key: 'pos-report' }, note: HINTS.reportDue } : s.radio.stage === 'off' ? { note: HINTS.radioCheck } : {}),
+    // Check radio stage before reportDue so pos-report is targeted only once PositionForm is mounted.
+    guide: ({ s }) =>
+      s.radio.stage === 'off'
+        ? { note: HINTS.radioCheck }
+        : s.radio.stage === 'wait'
+          ? { note: HINTS.waitFdc }
+          : s.reportDue
+            ? { target: { kind: 'dom', key: 'pos-report' }, note: HINTS.reportDue }
+            : {},
   },
   'send-loc': {
     done: ({ s }) => mission(s)!.location !== null, // 좌표 or 극좌표 (우회 3)
@@ -124,7 +132,7 @@ export function advanceTutorial(
   if (status === 'active' && state.phase === 'ended' && i < last) status = 'incomplete';
 
   const def = TUTORIAL_STEPS[i]!;
-  const guide = status === 'incomplete' ? { note: HINTS.incomplete } : (RULES[def.id].guide?.(seen) ?? {});
+  const guide = status === 'incomplete' ? { target: NONE, note: HINTS.incomplete } : (RULES[def.id].guide?.(seen) ?? {});
   const target = guide.target ?? def.target;
   const tab = ui.narrow && def.requiredTab !== ui.tab && (target.kind === 'dom' || target.kind === 'map-point') ? def.requiredTab : undefined;
   const pausing = status === 'active' && def.id === 'send-eom' && state.radio.stage === 'effect' && state.endAt >= 0;
