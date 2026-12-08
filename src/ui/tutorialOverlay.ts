@@ -19,10 +19,12 @@ export interface ViewShown {
   w: number;
 }
 
+export type ArrowDir = 'left' | 'right' | 'up' | 'down';
+
 export type HighlightGeometry =
   | { kind: 'box'; rect: ScreenRect; label?: string; tabOnly?: boolean; clip?: ScreenRect }
   | { kind: 'circle'; cx: number; cy: number; r: number; label?: string; clip?: ScreenRect }
-  | { kind: 'arrow'; dir: 'left' | 'right'; canvasRect: ScreenRect; rect: ScreenRect; label: string; clip?: ScreenRect }
+  | { kind: 'arrow'; dir: ArrowDir; canvasRect: ScreenRect; rect: ScreenRect; label: string; clip?: ScreenRect }
   | { kind: 'none' };
 
 export interface ResolveInputs {
@@ -171,6 +173,21 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
       cy,
       r: VIEW_RING_PX,
       label: target.at === 'target' ? '적 보병' : '탄착',
+    };
+  }
+
+  if (pr && pr.sx >= 0 && pr.sx <= shown.w) {
+    const dir: 'up' | 'down' = pr.sy < 0 ? 'up' : 'down';
+    const rect: ScreenRect =
+      dir === 'up'
+        ? { x: canvas.x + canvas.w / 2 - ARROW_W / 2, y: canvas.y + ARROW_MARGIN, w: ARROW_W, h: ARROW_H }
+        : { x: canvas.x + canvas.w / 2 - ARROW_W / 2, y: canvas.y + canvas.h - ARROW_H - ARROW_MARGIN, w: ARROW_W, h: ARROW_H };
+    return {
+      kind: 'arrow',
+      dir,
+      canvasRect: canvas,
+      rect,
+      label: dir === 'up' ? '▲ 위로 시선 올리기' : '▼ 아래로 시선 내리기',
     };
   }
 
