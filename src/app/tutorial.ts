@@ -1,0 +1,149 @@
+// 튜토리얼 각본 (#225, #230): which of the 10 steps the player is on, worked out after every tick from three things only —
+// the simulation's state, the accepted 입력 기록 and the screen's tab and 사후강평. It never sends an input (ADR 0003)
+// and never reads the 무전 기록's text or the 입력기's unsent form. Steps only go forward; the caller keeps the progress.
+import type { ReadonlySimState, RecordedInput } from '@sim';
+import { TAB_NOTES, TUTORIAL_HINTS as HINTS, TUTORIAL_STEPS, type SectionId, type StepId, type TargetRef, type TutorialTab } from '@content/tutorial';
+
+export interface TutorialUiState {
+  narrow: boolean;
+  tab: TutorialTab;
+  debriefOpen: boolean;
+}
+
+export type TutorialStatus = 'active' | 'incomplete' | 'complete';
+
+export interface TutorialProgress {
+  step: StepId;
+  status: TutorialStatus;
+  /** The 자동 일시정지 condition held at the last look: the signal is given once each time it starts to hold. */
+  autoPausedForEom: boolean;
+}
+
+/** What the 교관 띠 and the highlight show now. */
+export interface TutorialView {
+  step: StepId;
+  stepIndex: number;
+  stepCount: number;
+  section: SectionId;
+  status: TutorialStatus;
+  title: string;
+  instruction: string;
+  note: string | undefined; // 보조 문구 of the moment
+  target: TargetRef;
+  hiddenTabNote: string | undefined; // 좁은 화면: the target's 아래 탭 is not the open one
+  hideStrip: boolean; // the 사후강평 is open and carries the buttons
+  /** Pause before the next tick: 효과 관측 with every combat unit down, the 8 s to the end running. */
+  shouldAutoPause: boolean;
+  /** Completed at this look: record it once. */
+  completedNow: boolean;
+}
+
+interface Seen {
+  s: ReadonlySimState;
+  log: readonly RecordedInput[];
+  ui: TutorialUiState;
+}
+interface Guide {
+  target?: TargetRef;
+  note?: string;
+}
+interface StepRule {
+  done(seen: Seen): boolean;
+  guide?(seen: Seen): Guide;
+}
+
+const NONE: TargetRef = { kind: 'none' };
+const FIRE_BUTTON: Guide = { target: { kind: 'dom', key: 'fire-btn' }, note: HINTS.fireReady };
+
+const mission = (s: ReadonlySimState) => s.missions.at(-1);
+/** 지명사 at 사격준비 끝: the battery waits for 준비 쏴. */
+const amcReady = (s: ReadonlySimState) => s.radio.stage === 'ready' && mission(s)?.description?.control === 'amc';
+/** 임무끝 taken since the last mission was opened (호출 or 전이). */
+const eomSent = (log: readonly RecordedInput[]) => log.findLastIndex((i) => i.a === 'eom') > log.findLastIndex((i) => i.a === 'call' || i.a === 'shift');
+
+const RULES: Record<StepId, StepRule> = {
+  'pick-op': { done: ({ s }) => s.picked },
+  'start-op': { done: ({ s }) => s.phase === 'live' },
+  'identify-target': { done: ({ s }) => s.platoons.some((p) => p.intel.stage >= 1) },
+  'lase-target': {
+    done: ({ s }) => s.lases.some((l) => l.range !== null),
+    guide: ({ s }) => (s.lases[0] && !s.lases[0].range ? { note: HINTS.noReturn } : {}),
+  },
+  'call-fire': {
+    done: ({ s }) => s.missions.length >= 1,
+    // 우회 1: away from the planned post no 사격요구 is taken until the 위치 보고 is sent or skipped.
+    guide: ({ s }) => (s.reportDue ? { target: { kind: 'dom', key: 'pos-report' }, note: HINTS.reportDue } : s.radio.stage === 'off' ? { note: HINTS.radioCheck } : {}),
+  },
+  'send-loc': {
+    done: ({ s }) => mission(s)!.location !== null, // 좌표 or 극좌표 (우회 3)
+    guide: ({ s }) => (s.radio.stage === 'wait' ? { note: HINTS.waitFdc } : {}),
+  },
+  'send-desc': {
+    done: ({ s }) => mission(s)!.description !== null,
+    guide: ({ s }) => (s.radio.stage === 'wait' ? { note: HINTS.waitFdc } : {}),
+  },
+  'send-corr': {
+    done: ({ s }) => mission(s)!.phase === 'ffe', // 바로 효력사 (우회 2) is there from the call
+    guide: ({ s }) => {
+      const m = mission(s)!;
+      if (s.radio.stage === 'adjust') return m.corrections > 0 ? { note: HINTS.readjust } : {}; // 우회 4
+      if (amcReady(s)) return FIRE_BUTTON;
+      return { target: m.impacts.length > 0 ? { kind: 'view-point', at: 'last-impact' } : NONE, note: HINTS.inFlight };
+    },
+  },
+  'send-eom': {
+    // 우회 5: a 임무끝 with the enemy still up ends nothing; the step waits for every combat unit down.
+    done: ({ s, log }) => s.endAt >= 0 && eomSent(log),
+    guide: ({ s }) => {
+      if (amcReady(s)) return FIRE_BUTTON;
+      if (s.radio.stage === 'ready' || s.radio.stage === 'flight') return { target: NONE, note: HINTS.ffeFlight };
+      if (s.radio.stage === 'wait') return { target: NONE, note: HINTS.waitFdc };
+      return { note: s.endAt >= 0 ? HINTS.paused : HINTS.alive };
+    },
+  },
+  'review-debrief': { done: ({ s, ui }) => s.phase === 'ended' && ui.debriefOpen },
+};
+
+export const createTutorialProgress = (): TutorialProgress => ({ step: 'pick-op', status: 'active', autoPausedForEom: false });
+
+/** Moves on through every step whose rule now holds; a 판 that ends before the last step is incomplete. */
+export function advanceTutorial(
+  prev: TutorialProgress,
+  state: ReadonlySimState,
+  log: readonly RecordedInput[],
+  ui: TutorialUiState,
+): { progress: TutorialProgress; view: TutorialView } {
+  const seen: Seen = { s: state, log, ui };
+  const last = TUTORIAL_STEPS.length - 1;
+  let i = TUTORIAL_STEPS.findIndex((d) => d.id === prev.step);
+  let status = prev.status;
+  while (status === 'active' && RULES[TUTORIAL_STEPS[i]!.id].done(seen)) {
+    if (i === last) status = 'complete';
+    else i++;
+  }
+  if (status === 'active' && state.phase === 'ended' && i < last) status = 'incomplete';
+
+  const def = TUTORIAL_STEPS[i]!;
+  const guide = status === 'incomplete' ? { note: HINTS.incomplete } : (RULES[def.id].guide?.(seen) ?? {});
+  const target = guide.target ?? def.target;
+  const tab = ui.narrow && def.requiredTab !== ui.tab && (target.kind === 'dom' || target.kind === 'map-point') ? def.requiredTab : undefined;
+  const pausing = status === 'active' && def.id === 'send-eom' && state.radio.stage === 'effect' && state.endAt >= 0;
+  return {
+    progress: { step: def.id, status, autoPausedForEom: pausing },
+    view: {
+      step: def.id,
+      stepIndex: i,
+      stepCount: TUTORIAL_STEPS.length,
+      section: def.section,
+      status,
+      title: def.title,
+      instruction: def.instruction,
+      note: guide.note,
+      target: tab ? { kind: 'dom', key: `tab-${tab}` } : target,
+      hiddenTabNote: tab && TAB_NOTES[tab],
+      hideStrip: ui.debriefOpen,
+      shouldAutoPause: pausing && !prev.autoPausedForEom,
+      completedNow: status === 'complete' && prev.status !== 'complete',
+    },
+  };
+}

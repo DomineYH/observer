@@ -18,7 +18,7 @@ import { desc, EOM, FIRE, POS_SKIP } from './mission';
 const FIELDS = ['mungyeong', 'mock'] as const;
 const IDS: StepId[] = ['pick-op', 'start-op', 'identify-target', 'lase-target', 'call-fire', 'send-loc', 'send-desc', 'send-corr', 'send-eom', 'review-debrief'];
 const BINO_ON: Input = { a: 'bino', v: [1] };
-const SKY: Input = { a: 'lase', v: [32000, 50] }; // south, 5 mils up: nothing reflects
+const SKY: Input = { a: 'lase', v: [32000, 2000] }; // 200 mils up: nothing reflects
 const DESC = desc(3, 'none', 'ready', 0, 'infantry', 'moving', 'platoon');
 const DESC_AMC = desc(3, 'none', 'amc', 0, 'infantry', 'moving', 'platoon');
 const COMPOSER = { kind: 'dom', key: 'composer' };

@@ -7,6 +7,8 @@ import type { Placement } from '../placement';
 import { TUTORIAL_MOCK } from './mock';
 import { TUTORIAL_MUNGYEONG } from './mungyeong';
 
+export * from './script';
+
 export interface TutorialSetup {
   placement: Placement;
   seed: number;
