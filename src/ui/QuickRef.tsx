@@ -208,9 +208,11 @@ function QuickRefBody({ content }: { content: QuickRefData }) {
       <section className="quickref-section" aria-label="사격 임무 흐름 예문">
         <h3>1. 사격 임무 흐름 예문</h3>
         <ol className="quickref-flow">
-          {content.flow.map((step) => (
+          {content.flow.map((step, idx) => (
             <li key={step.id}>
-              <strong>{step.title}</strong>
+              <strong>
+                {idx + 1}. {step.title}
+              </strong>
               <div className="quickref-samples">
                 {step.samples.map((sample, i) => (
                   <div key={i}>

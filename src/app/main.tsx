@@ -18,6 +18,7 @@ import { deviation, suggestion } from '@ui/correction';
 import { MapPanel } from '@ui/MapPanel';
 import { ObservationView } from '@ui/ObservationView';
 import { PrepPanel, weatherChip } from '@ui/PrepPanel';
+import { QuickRef } from '@ui/QuickRef';
 import { RadioLog, type LogLine } from '@ui/RadioLog';
 import { ReadbackBox } from '@ui/ReadbackBox';
 import { openForms } from '@ui/openForms';
@@ -372,6 +373,7 @@ function App() {
             gun={init.guns.id}
             onGun={changeGun}
           />
+          <QuickRef gridLetters={terrain.grid.letters} covered={covered} />
           <ReadbackBox key={`${games}-${sim.state.missions.length}`} mission={mission} queued={game.session.queued} send={send} spoken={voiceOn && asked && spoken?.key === talkKey ? spoken.fill : null} />
           {covered ? (
             <section aria-label="입력기">
