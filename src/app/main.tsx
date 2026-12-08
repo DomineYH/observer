@@ -11,8 +11,8 @@ import { COMBAT } from '@content/combat';
 import { BASE_GUNS } from '@content/guns';
 import { PLACEMENTS } from '@content/lookup';
 import { tutorialOf } from '@content/tutorial';
-import { gridOf, type Pin } from '@render/mapView';
-import { DEFAULT_QUALITY, type Quality } from '@render/projection';
+import { FULL_VIEW, gridOf, type MapView, type Pin } from '@render/mapView';
+import { DEFAULT_QUALITY, type Quality, type ViewGeometry } from '@render/projection';
 import { terrainColours } from '@render/shade';
 import { Composer } from '@ui/Composer';
 import { deviation, suggestion } from '@ui/correction';
@@ -39,7 +39,9 @@ import { LowerTabs, type Tab } from '@ui/LowerTabs';
 import { Debrief, type DebriefSaved } from '@ui/Debrief';
 import { CallsignForm } from '@ui/CallsignForm';
 import { RankingDialog } from '@ui/Ranking';
+import { TutorialBar } from '@ui/TutorialBar';
 import { TutorialEntry } from '@ui/TutorialEntry';
+import { TutorialOverlay } from '@ui/TutorialOverlay';
 import { moveStarted, postNote, reportError, SKIPPED } from '@ui/post';
 import { battlefieldOf, loadTerrain, selectBackend, voiceCreditsOf, voiceInputOf } from './backend';
 import { bootScreen } from './boot';
@@ -333,6 +335,14 @@ function restartTutorial(): void {
 function exitTutorial(): void {
   location.assign('./');
 }
+const tutorialTargetWorld = () => {
+  const p = game.sim.state.platoons[0];
+  return p ? { x: p.x, y: p.y } : null;
+};
+const tutorialLastImpactWorld = () => {
+  const imp = game.sim.state.missions.at(-1)?.impacts.at(-1);
+  return imp ? { x: imp.x, y: imp.y } : null;
+};
 const showFps = new URLSearchParams(location.search).get('fps') === '1'; // 사람 검수용 fps 표시
 
 function App() {
@@ -345,6 +355,9 @@ function App() {
   const tutorial = useSyncExternalStore(subscribe, () => tutorialView);
   const resetCount = useSyncExternalStore(subscribe, () => tutorialResets);
   const [seenReset, setSeenReset] = useState(resetCount);
+  const mapViewRef = useRef<MapView>(FULL_VIEW);
+  const viewShownRef = useRef<{ geom: ViewGeometry; w: number } | null>(null);
+  const [offFov, setOffFov] = useState(false);
   const tick = useSyncExternalStore(subscribe, () => game.sim.state.tick);
   // The simulation replaces these objects when they change, so their identity is a valid snapshot.
   const phase = useSyncExternalStore(subscribe, () => game.sim.state.phase);
@@ -381,7 +394,11 @@ function App() {
     setHeld(null);
     setLastHit(undefined);
     setSpoken(null);
+    setOffFov(false);
   }
+  useEffect(() => {
+    viewShownRef.current = null;
+  }, [resetCount]);
   if (impact && impact !== held?.impact) setHeld({ impact, help: suggestion(deviation(sim.state)) });
   if (newestHit && newestHit !== lastHit) setLastHit(newestHit);
   const selectTab = (next: Tab) => {
@@ -423,7 +440,7 @@ function App() {
   // Memoized: the map redraws when its identity changes.
   const point = useMemo(() => pin ?? (picked ? { ...op, ...gridOf(terrain.grid, op) } : null), [pin, picked, op]);
   // One set of panels; app.css lays them out (wide grid, or the upright view-on-top with 아래 탭 under 768 px).
-  return (
+  const content = (
     <>
       {ended && (
         <Debrief
@@ -492,9 +509,11 @@ function App() {
             covered={covered}
             friends={scenario.friends}
             laserLimit={init.combat?.numbers.laserLimit}
+            shownRef={isTutorial ? viewShownRef : undefined}
+            tutorial={isTutorial || undefined}
           />
         </div>
-        <LowerTabs tab={tab} onTab={selectTab} owed={owedOf(mission?.readback ?? null).length} />
+        <LowerTabs tab={tab} onTab={selectTab} owed={owedOf(mission?.readback ?? null).length} tutorial={isTutorial || undefined} />
         <div data-panel="input">
           {!isTutorial && phase === 'prep' && (
             <TutorialEntry
@@ -534,7 +553,7 @@ function App() {
               <p role="status">일시정지 — 표준 모드에서는 정지 중에 관측 화면·지도·교신을 쓸 수 없습니다. 생각할 시간은 작전 시간 안에서 쓰십시오.</p>
             </section>
           ) : (
-            <Composer key={composerKey} stage={stage} live={phase === 'live'} platoons={sim.state.platoons} names={names} grid={terrain.grid} mode={mode} send={send} state={sim.state} pin={point} lastHit={lastHit} help={held?.help} transfer={transfer} talk={talkBar} spoken={voiceOn && !asked && spoken?.key === talkKey ? spoken.fill : null} />
+            <Composer key={composerKey} stage={stage} live={phase === 'live'} platoons={sim.state.platoons} names={names} grid={terrain.grid} mode={mode} send={send} state={sim.state} pin={point} lastHit={lastHit} help={held?.help} transfer={transfer} talk={talkBar} spoken={voiceOn && !asked && spoken?.key === talkKey ? spoken.fill : null} tutorial={isTutorial || undefined} />
           )}
         </div>
         <div data-panel="map" hidden={covered}>
@@ -556,6 +575,8 @@ function App() {
               selectTab('input'); // the form and its 송신 are there on a phone; the demo has no tabs
             }}
             moveInMission={init.combat?.numbers.moveInMission === 1}
+            viewRef={isTutorial ? mapViewRef : undefined}
+            tutorial={isTutorial || undefined}
           />
         </div>
         <div data-panel="targets">
@@ -567,6 +588,28 @@ function App() {
       </div>
     </>
   );
+  if (isTutorial && tutorial) {
+    return (
+      <div className="tutorial-shell" data-ended={ended ? 'true' : undefined}>
+        <TutorialBar view={tutorial} outOfView={offFov} onRestart={restartTutorial} onExit={exitTutorial} />
+        <TutorialOverlay
+          step={tutorial.step}
+          target={tutorial.target}
+          hide={tutorial.hideStrip}
+          terrain={terrain}
+          plannedOp={scenario.plannedOp}
+          targetWorld={tutorialTargetWorld}
+          lastImpactWorld={tutorialLastImpactWorld}
+          mapViewRef={mapViewRef}
+          viewShownRef={viewShownRef}
+          onFrame={onFrame}
+          onOffFov={setOffFov}
+        />
+        {content}
+      </div>
+    );
+  }
+  return content;
 }
 
 createRoot(document.getElementById('root')!).render(

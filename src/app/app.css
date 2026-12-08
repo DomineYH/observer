@@ -265,6 +265,113 @@ td:last-child {
   margin: 0;
   flex: 1 1 240px;
 }
+/* Variant B tutorial instructor strip & cyan SVG highlight (#228, #236). */
+@keyframes tutorialPulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-opacity: 0.45;
+  }
+}
+.tutorial-ring {
+  animation: tutorialPulse 1.6s ease-in-out infinite;
+}
+.tutorial-bar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  background: #0f1b22;
+  color: #eaf6fa;
+  border-bottom: 2px solid var(--cyan);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.tutorial-bar[data-status='incomplete'] {
+  border-bottom-color: var(--amber);
+}
+.tutorial-bar-pill {
+  display: inline-block;
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid #3a8ea3;
+  border-radius: 999px;
+  background: rgba(88, 196, 220, 0.2);
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tutorial-bar-pill[data-status='incomplete'] {
+  background: rgba(232, 176, 74, 0.18);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.tutorial-stepper {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  font-size: 11px;
+}
+.tutorial-stepper span {
+  padding: 1px 6px;
+  border: 1px solid #264957;
+  border-radius: 3px;
+  color: #9bc3d0;
+  white-space: nowrap;
+}
+.tutorial-stepper span[data-active='true'] {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #07151b;
+  font-weight: 700;
+}
+.tutorial-stepper span[data-done='true'] {
+  border-color: #3a8ea3;
+  color: var(--cyan);
+}
+.tutorial-bar-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.tutorial-bar-inst {
+  color: #cde4ec;
+}
+.tutorial-bar-note {
+  color: #9bc3d0;
+}
+.tutorial-bar-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+.tutorial-bar-actions button {
+  background: #12232c;
+  border-color: #3a8ea3;
+  color: #eaf6fa;
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.tutorial-bar-actions button:hover:not(:disabled) {
+  background: #1b3847;
+}
+.tutorial-bar-actions .tutorial-bar-primary {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #07151b;
+  font-weight: 700;
+}
+.tutorial-bar-actions .tutorial-bar-primary:hover:not(:disabled) {
+  background: #77d2e6;
+}
 dialog.quickref {
   background: var(--panel);
   color: var(--txt);
@@ -525,5 +632,24 @@ dialog.quickref::backdrop {
   }
   .quickref-rules {
     grid-template-columns: 1fr;
+  }
+  .tutorial-shell:not([data-ended='true']) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  .tutorial-shell:not([data-ended='true']) > .app {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+  .tutorial-bar {
+    flex: none;
+    padding: 5px 8px;
+    gap: 4px 8px;
+    font-size: 12px;
+  }
+  .tutorial-stepper {
+    display: none;
   }
 }
