@@ -1,0 +1,160 @@
+// 튜토리얼 안내 화면 (#236): Variant B sticky top instructor strip (TutorialBar) & non-dimming cyan SVG overlay (TutorialOverlaySvg).
+import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test, vi } from 'vitest';
+import { TAB_NOTES, TUTORIAL_HINTS, type SectionId } from '@content/tutorial';
+import { TutorialBar, type TutorialBarView } from './TutorialBar';
+import { TutorialOverlaySvg } from './TutorialOverlay';
+import type { HighlightGeometry } from './tutorialOverlay';
+
+type ButtonEl = ReactElement<{ type?: string; onClick?: () => void; children?: ReactNode }>;
+
+function findButtons(node: ReactNode): ButtonEl[] {
+  const out: ButtonEl[] = [];
+  const walk = (n: ReactNode) => {
+    for (const child of Children.toArray(n)) {
+      if (!isValidElement(child)) continue;
+      if (child.type === 'button') out.push(child as ButtonEl);
+      const props = child.props as { children?: ReactNode };
+      if (props.children !== undefined) walk(props.children);
+    }
+  };
+  walk(node);
+  return out;
+}
+
+const buttonLabel = (b: ButtonEl) => renderToStaticMarkup(b).replace(/<[^>]*>/g, '').trim();
+
+function makeView(overrides: Partial<TutorialBarView> = {}): TutorialBarView {
+  return {
+    stepIndex: 0,
+    stepCount: 10,
+    section: 1,
+    status: 'active',
+    title: '관측소 고르기',
+    instruction: '지도에서 강조된 계획 관측소 부근을 눌러 관측소 후보를 정하세요.',
+    note: undefined,
+    hiddenTabNote: undefined,
+    hideStrip: false,
+    ...overrides,
+  };
+}
+
+describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
+  test('단계 번호, 4구간 진행표(활성/완료), 제목·지시 문구, 다시 하기·튜토리얼 나가기 단추를 표시한다', () => {
+    const html = renderToStaticMarkup(<TutorialBar view={makeView({ stepIndex: 4, section: 3, title: '사격요구(경고명령)', instruction: "입력기에서 경고명령 '조정'을 확인하고 '송신'을 누르세요." })} onRestart={() => {}} onExit={() => {}} />);
+    expect(html).toMatch(/^<aside aria-label="튜토리얼 안내" class="tutorial-bar"/);
+    expect(html).toContain('튜토리얼 5/10');
+    expect(html).toContain('사격요구(경고명령)');
+    expect(html).toContain("입력기에서 경고명령 &#x27;조정&#x27;을 확인하고 &#x27;송신&#x27;을 누르세요.");
+
+    // 4-section stepper: sections 1 & 2 done, section 3 active, section 4 pending.
+    expect(html).toContain('<span data-active="false" data-done="true">1 작전 준비</span>');
+    expect(html).toContain('<span data-active="false" data-done="true">2 관측</span>');
+    expect(html).toContain('<span data-active="true" data-done="false">3 입력</span>');
+    expect(html).toContain('<span data-active="false" data-done="false">4 결과</span>');
+
+    // Boundary-lock section done/active across all 4 sections.
+    for (const sec of [1, 2, 3, 4] as SectionId[]) {
+      const h = renderToStaticMarkup(<TutorialBar view={makeView({ section: sec })} onRestart={() => {}} onExit={() => {}} />);
+      const activeCount = (h.match(/data-active="true"/g) ?? []).length;
+      const doneCount = (h.match(/data-done="true"/g) ?? []).length;
+      expect(activeCount, `section ${sec}`).toBe(1);
+      expect(doneCount, `section ${sec}`).toBe(sec - 1);
+    }
+
+    const onRestart = vi.fn();
+    const onExit = vi.fn();
+    const buttons = findButtons(TutorialBar({ view: makeView(), onRestart, onExit }));
+    expect(buttons.map(buttonLabel)).toEqual(['다시 하기', '튜토리얼 나가기']);
+    buttons[0]!.props.onClick?.();
+    buttons[1]!.props.onClick?.();
+    expect(onRestart).toHaveBeenCalledTimes(1);
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  test('대기·비활성 탭·시야각 밖·미완료 보조 문구를 표시하고 접근성 규칙을 지킨다', () => {
+    const waiting = renderToStaticMarkup(<TutorialBar view={makeView({ note: TUTORIAL_HINTS.waitFdc })} onRestart={() => {}} onExit={() => {}} />);
+    expect(waiting).toContain(TUTORIAL_HINTS.waitFdc);
+
+    const hiddenTab = renderToStaticMarkup(<TutorialBar view={makeView({ hiddenTabNote: TAB_NOTES.map })} onRestart={() => {}} onExit={() => {}} />);
+    expect(hiddenTab).toContain('지도');
+    expect(hiddenTab).toContain('탭을 누르세요.');
+
+    const offFov = renderToStaticMarkup(<TutorialBar view={makeView({ section: 2 })} outOfView onRestart={() => {}} onExit={() => {}} />);
+    expect(offFov).toContain(TUTORIAL_HINTS.outOfView);
+
+    const incomplete = renderToStaticMarkup(
+      <TutorialBar view={makeView({ status: 'incomplete', note: TUTORIAL_HINTS.incomplete })} onRestart={() => {}} onExit={() => {}} />,
+    );
+    expect(incomplete).toContain('data-status="incomplete"');
+    expect(incomplete).toContain('필수 단계를 마치기 전에 판이 끝났습니다.');
+    expect(incomplete).toContain('class="tutorial-bar-primary"');
+
+    // No uncontrolled <output>, no <dialog>, every visible button has native role and accessible name.
+    for (const html of [waiting, hiddenTab, offFov, incomplete]) {
+      expect(html).not.toContain('<dialog');
+      expect(html).not.toMatch(/<output(?![^>]*aria-live="off")/);
+      const buttons = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)];
+      expect(buttons.length).toBe(2);
+      for (const [, attrs, inner] of buttons) {
+        expect(attrs).toContain('type="button"');
+        expect(attrs).not.toMatch(/\brole=/);
+        expect(inner!.replace(/<[^>]*>/g, '').trim()).not.toBe('');
+      }
+    }
+  });
+
+  test('보완 규칙 4: 사후강평이 열리면(hideStrip=true) 상단 교관 띠를 완전히 숨긴다', () => {
+    const hidden = renderToStaticMarkup(<TutorialBar view={makeView({ stepIndex: 9, section: 4, status: 'complete', hideStrip: true })} onRestart={() => {}} onExit={() => {}} />);
+    expect(hidden).toBe('');
+  });
+});
+
+describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
+  const VP = { w: 1280, h: 900 };
+  const svgOf = (highlight: HighlightGeometry) => renderToStaticMarkup(<TutorialOverlaySvg highlight={highlight} viewport={VP} />);
+
+  test('none 강조는 아무것도 그리지 않는다', () => {
+    expect(svgOf({ kind: 'none' })).toBe('');
+  });
+
+  test('모든 강조 SVG는 pointer-events:none이며 어둡힘 마스크(<mask>)를 전혀 쓰지 않는다', () => {
+    const cases: HighlightGeometry[] = [
+      { kind: 'box', rect: { x: 900, y: 620, w: 200, h: 36 } },
+      { kind: 'box', rect: { x: 100, y: 310, w: 96, h: 40 }, tabOnly: true },
+      { kind: 'box', rect: { x: 240, y: 780, w: 84, h: 30 }, label: '전체 지도' },
+      { kind: 'circle', cx: 420, cy: 620, r: 24, rect: { x: 396, y: 596, w: 48, h: 48 }, label: '계획 관측소' },
+      { kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 왼쪽으로 시선 돌리기' },
+      { kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '오른쪽으로 시선 돌리기 ▶' },
+    ];
+    for (const hl of cases) {
+      const html = svgOf(hl);
+      expect(html, hl.kind).toContain('pointer-events:none');
+      expect(html, hl.kind).toContain('aria-hidden="true"');
+      expect(html, hl.kind).not.toContain('<mask');
+      expect(html, hl.kind).toContain('#58c4dc');
+    }
+  });
+
+  test('보완 규칙 3: 좁은 화면 비활성 하단 탭(tabOnly)은 청록 테두리만 그리고 위쪽 라벨 상자(<text>)를 생략한다', () => {
+    const tabHtml = svgOf({ kind: 'box', rect: { x: 100, y: 310, w: 96, h: 40 }, tabOnly: true });
+    expect(tabHtml).toContain('<rect');
+    expect(tabHtml).not.toContain('<text');
+  });
+
+  test('map-point/view-point 원과 시야각 밖 좌/우 화살표를 그린다', () => {
+    const circleHtml = svgOf({ kind: 'circle', cx: 420, cy: 620, r: 24, rect: { x: 396, y: 596, w: 48, h: 48 }, label: '계획 관측소' });
+    expect(circleHtml).toContain('<circle');
+    expect(circleHtml).toContain('cx="420"');
+    expect(circleHtml).toContain('cy="620"');
+    expect(circleHtml).toContain('계획 관측소');
+
+    const leftArrow = svgOf({ kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 왼쪽으로 시선 돌리기' });
+    expect(leftArrow).toContain('◀ 왼쪽으로 시선 돌리기');
+    expect(leftArrow).toContain('stroke-dasharray');
+
+    const rightArrow = svgOf({ kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '오른쪽으로 시선 돌리기 ▶' });
+    expect(rightArrow).toContain('오른쪽으로 시선 돌리기 ▶');
+  });
+});

@@ -1,0 +1,248 @@
+// Variant B non-blocking cyan SVG highlight overlay (#228, #236): fixed full-viewport pointer-events:none layer
+// with zero darkening mask, rAF/scroll/resize geometry sync, smooth scrollIntoView on step change, and border-only
+// narrow lower-tab highlights.
+import { useEffect, useRef, useState } from 'react';
+import type { Point, TerrainData } from '@sim';
+import type { StepId, TargetRef } from '@content/tutorial';
+import type { MapView } from '@render/mapView';
+import {
+  isOutsideViewport,
+  resolveHighlight,
+  type HighlightAnchor,
+  type HighlightGeometry,
+  type ScreenRect,
+  type ViewShown,
+} from './tutorialOverlay';
+
+const CYAN = '#58c4dc';
+const LABEL_BG = '#0f1b22';
+const LABEL_TEXT = '#eaf6fa';
+const NONE: HighlightGeometry = { kind: 'none' };
+
+function rectOfElement(el: Element | null): ScreenRect | null {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+}
+
+function targetElement(target: TargetRef): Element | null {
+  if (target.kind === 'dom') return document.querySelector(`[data-tutorial="${target.key}"]`);
+  if (target.kind === 'map-point') return document.querySelector('canvas[aria-label="지도"]');
+  if (target.kind === 'view-point') return document.querySelector('canvas[aria-label="관측 화면"]');
+  return null;
+}
+
+export function TutorialOverlaySvg({ highlight, viewport }: { highlight: HighlightGeometry; viewport: { w: number; h: number } }) {
+  if (highlight.kind === 'none') return null;
+
+  return (
+    <svg
+      data-tutorial-overlay="true"
+      aria-hidden="true"
+      width={viewport.w}
+      height={viewport.h}
+      style={{ position: 'fixed', inset: 0, width: '100vw', height: '100vh', pointerEvents: 'none', zIndex: 40 }}
+    >
+      {highlight.kind === 'circle' && (
+        <g>
+          <circle
+            className="tutorial-ring"
+            cx={highlight.cx}
+            cy={highlight.cy}
+            r={highlight.r}
+            fill="rgba(88,196,220,0.08)"
+            stroke={CYAN}
+            strokeWidth={2.5}
+          />
+          <circle
+            cx={highlight.cx}
+            cy={highlight.cy}
+            r={highlight.r + 6}
+            fill="none"
+            stroke={CYAN}
+            strokeWidth={1}
+            strokeOpacity={0.45}
+            strokeDasharray="4 4"
+          />
+          {highlight.label && (
+            <g
+              transform={`translate(${Math.min(viewport.w - 64, Math.max(64, highlight.cx))}, ${Math.max(20, highlight.cy - highlight.r - 16)})`}
+            >
+              <rect x={-52} y={-11} width={104} height={20} rx={4} fill={LABEL_BG} stroke={CYAN} strokeWidth={1} />
+              <text x={0} y={3} textAnchor="middle" fill={LABEL_TEXT} fontSize={11} fontFamily="ui-monospace, monospace">
+                {highlight.label}
+              </text>
+            </g>
+          )}
+        </g>
+      )}
+
+      {highlight.kind === 'box' && (() => {
+        const pad = highlight.tabOnly ? 2 : 4;
+        const { rect } = highlight;
+        return (
+          <g>
+            <rect
+              className="tutorial-ring"
+              x={rect.x - pad}
+              y={rect.y - pad}
+              width={rect.w + pad * 2}
+              height={rect.h + pad * 2}
+              rx={highlight.tabOnly ? 3 : 6}
+              fill="rgba(88,196,220,0.06)"
+              stroke={CYAN}
+              strokeWidth={2.5}
+            />
+            {highlight.label && !highlight.tabOnly && (
+              <g
+                transform={`translate(${Math.min(viewport.w - 64, Math.max(64, rect.x + rect.w / 2))}, ${Math.max(18, rect.y - pad - 14)})`}
+              >
+                <rect x={-52} y={-11} width={104} height={20} rx={4} fill={LABEL_BG} stroke={CYAN} strokeWidth={1} />
+                <text x={0} y={3} textAnchor="middle" fill={LABEL_TEXT} fontSize={11} fontFamily="ui-monospace, monospace">
+                  {highlight.label}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })()}
+
+      {highlight.kind === 'arrow' && (
+        <g>
+          <rect
+            x={highlight.canvasRect.x + 2}
+            y={highlight.canvasRect.y + 2}
+            width={Math.max(0, highlight.canvasRect.w - 4)}
+            height={Math.max(0, highlight.canvasRect.h - 4)}
+            fill="none"
+            stroke={CYAN}
+            strokeWidth={2}
+            strokeDasharray="8 6"
+          />
+          <g transform={`translate(${highlight.rect.x}, ${highlight.rect.y})`}>
+            <rect x={0} y={0} width={highlight.rect.w} height={highlight.rect.h} rx={16} fill={LABEL_BG} stroke={CYAN} strokeWidth={2} />
+            <text
+              x={highlight.rect.w / 2}
+              y={highlight.rect.h / 2 + 4}
+              textAnchor="middle"
+              fill={CYAN}
+              fontSize={12}
+              fontWeight="bold"
+              fontFamily="ui-monospace, monospace"
+            >
+              {highlight.label}
+            </text>
+          </g>
+        </g>
+      )}
+    </svg>
+  );
+}
+
+export interface TutorialOverlayProps {
+  step: StepId;
+  target: TargetRef;
+  hide: boolean;
+  terrain: TerrainData;
+  plannedOp: Point;
+  targetWorld: () => Point | null;
+  lastImpactWorld: () => Point | null;
+  mapViewRef: { current: MapView };
+  viewShownRef: { current: ViewShown | null };
+  onFrame: (draw: (now: number) => void) => () => void;
+  onOffFov: (offFov: boolean) => void;
+}
+
+export function TutorialOverlay({
+  step,
+  target,
+  hide,
+  terrain,
+  plannedOp,
+  targetWorld,
+  lastImpactWorld,
+  mapViewRef,
+  viewShownRef,
+  onFrame,
+  onOffFov,
+}: TutorialOverlayProps) {
+  const [highlight, setHighlight] = useState<HighlightGeometry>(NONE);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window === 'undefined' ? 1280 : window.innerWidth,
+    h: typeof window === 'undefined' ? 900 : window.innerHeight,
+  }));
+  const lastJson = useRef('');
+  const lastOffFov = useRef(false);
+  const liveRefs = useRef({ target, terrain, plannedOp, targetWorld, lastImpactWorld, onOffFov });
+  liveRefs.current = { target, terrain, plannedOp, targetWorld, lastImpactWorld, onOffFov };
+
+  const targetIdentity = target.kind === 'dom' ? `dom:${target.key}` : target.kind === 'map-point' ? `map:${target.at}` : target.kind === 'view-point' ? `view:${target.at}` : 'none';
+
+  // Rule 1: on step/target change, smoothly scroll off-viewport target into view without stealing focus.
+  useEffect(() => {
+    if (hide || target.kind === 'none') return;
+    const el = targetElement(target);
+    const rect = rectOfElement(el);
+    if (!el || !rect) return;
+    const barBottom = document.querySelector('.tutorial-bar')?.getBoundingClientRect().bottom ?? 0;
+    if (isOutsideViewport(rect, { w: window.innerWidth, h: window.innerHeight }, barBottom)) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [step, targetIdentity, hide]);
+
+  // Live highlight geometry synced at rAF cadence + resize/scroll.
+  useEffect(() => {
+    if (hide || target.kind === 'none') {
+      lastJson.current = '';
+      setHighlight(NONE);
+      if (lastOffFov.current) {
+        lastOffFov.current = false;
+        liveRefs.current.onOffFov(false);
+      }
+      return;
+    }
+
+    const compute = () => {
+      const { target: t, terrain: terr, plannedOp: op, targetWorld: tw, lastImpactWorld: lw, onOffFov: notifyOffFov } = liveRefs.current;
+      const next = resolveHighlight(t, {
+        domRect: (key: HighlightAnchor) => rectOfElement(document.querySelector(`[data-tutorial="${key}"]`)),
+        mapCanvasRect: rectOfElement(document.querySelector('canvas[aria-label="지도"]')),
+        viewCanvasRect: rectOfElement(document.querySelector('canvas[aria-label="관측 화면"]')),
+        terrain: terr,
+        mapView: mapViewRef.current,
+        viewShown: viewShownRef.current,
+        plannedOp: op,
+        targetWorld: tw(),
+        lastImpactWorld: lw(),
+      });
+      const json = JSON.stringify(next);
+      if (json !== lastJson.current) {
+        lastJson.current = json;
+        setHighlight(next);
+      }
+      const offFov = next.kind === 'arrow';
+      if (offFov !== lastOffFov.current) {
+        lastOffFov.current = offFov;
+        notifyOffFov(offFov);
+      }
+    };
+
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      compute();
+    };
+
+    compute();
+    const stop = onFrame(compute);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', compute, true);
+    return () => {
+      stop();
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', compute, true);
+    };
+  }, [hide, targetIdentity, onFrame, mapViewRef, viewShownRef]);
+
+  if (hide) return null;
+  return <TutorialOverlaySvg highlight={highlight} viewport={viewport} />;
+}
