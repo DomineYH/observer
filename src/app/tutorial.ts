@@ -66,6 +66,8 @@ const eomSent = (log: readonly RecordedInput[]) => log.findLastIndex((i) => i.a 
 const cleared = (s: ReadonlySimState) => s.clearTick >= 0 && !s.observerLost;
 /** Clear-driven 8 s end countdown running (excludes overrun countdowns where clearTick stays -1). */
 const clearing = (s: ReadonlySimState) => cleared(s) && s.endAt >= 0;
+/** Direct 효력사 has reached effect observation (currently in effect, already reported effect, or opened a follow-up mission). */
+const effectReached = (s: ReadonlySimState) => s.radio.stage === 'effect' || mission(s)!.report !== null || s.missions.length > 1;
 
 const RULES: Record<StepId, StepRule> = {
   'pick-op': { done: ({ s }) => s.picked || s.phase !== 'prep' },
@@ -93,11 +95,25 @@ const RULES: Record<StepId, StepRule> = {
     guide: ({ s }) => (s.radio.stage === 'wait' ? { note: HINTS.waitFdc } : {}),
   },
   'send-desc': {
-    done: ({ s }) => mission(s)!.description !== null,
-    guide: ({ s }) => (s.radio.stage === 'wait' ? { note: HINTS.waitFdc } : {}),
+    // 바로 효력사 (우회 2): wait here through FDC wait/flight, then skip send-corr once effect opens.
+    done: ({ s }) => {
+      const m = mission(s)!;
+      return m.description !== null && (m.phase !== 'ffe' || effectReached(s));
+    },
+    guide: ({ s }) => {
+      const m = mission(s)!;
+      if (amcReady(s)) return FIRE_BUTTON;
+      if (s.radio.stage === 'ready' || s.radio.stage === 'flight') return { target: NONE, note: HINTS.ffeFlight };
+      if (s.radio.stage === 'wait') return m.description !== null ? { target: NONE, note: HINTS.waitFdc } : { note: HINTS.waitFdc };
+      return {};
+    },
   },
   'send-corr': {
-    done: ({ s }) => mission(s)!.phase === 'ffe', // 바로 효력사 (우회 2) is there from the call
+    // Distinguish a correction requesting 효력사 (corrections > 0) from a direct 효력사 call (skip at effect).
+    done: ({ s }) => {
+      const m = mission(s)!;
+      return m.phase === 'ffe' && (m.corrections > 0 || effectReached(s));
+    },
     guide: ({ s }) => {
       const m = mission(s)!;
       if (s.radio.stage === 'adjust') return m.corrections > 0 ? { note: HINTS.readjust } : {}; // 우회 4
