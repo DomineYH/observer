@@ -3,7 +3,7 @@ import { tutorialOf } from '@content/tutorial';
 import { memoryStorage } from '../../tests/acceptance/storage';
 import { flatTerrain } from '../../tests/acceptance/terrain';
 import { createTutorialProgress } from './tutorial';
-import { createTutorialController } from './tutorialController';
+import { createTutorialController, memoryFallbackStorage, safeLocalStorage, UNAVAILABLE_STORAGE } from './tutorialController';
 import {
   createTutorialResetState,
   isTutorialSearch,
@@ -84,6 +84,28 @@ describe('observer.tutorial 저장소', () => {
 
     expect(readTutorialRecord(null)).toBeNull();
     expect(writeTutorialRecord(undefined, { version: 1, dismissed: true })).toBe(false);
+
+    // Throwing localStorage getter returns null instead of aborting boot.
+    const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+    try {
+      expect(safeLocalStorage()).toBeNull();
+    } finally {
+      if (prevDesc) Object.defineProperty(globalThis, 'localStorage', prevDesc);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+
+    const mem = memoryFallbackStorage();
+    expect(mem.getItem('k')).toBeNull();
+    mem.setItem('k', 'v');
+    expect(mem.getItem('k')).toBe('v');
+    expect(UNAVAILABLE_STORAGE.getItem('k')).toBeNull();
+    expect(() => UNAVAILABLE_STORAGE.setItem('k', 'v')).toThrow();
 
     const tiny = memoryStorage(10);
     expect(writeTutorialRecord(tiny, { version: 1, completedAt: 1_700_000_000_000 })).toBe(false);

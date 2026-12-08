@@ -52,7 +52,7 @@ import { startLoop, stretchOf, timescaleOf } from './loop';
 import { prepLimit } from './prepLimit';
 import { submissionOf } from './records';
 import { chooseSeed, dailyCandidates, dailyScenario, dailySeed, kstDate, placementFor } from './seed';
-import { createTutorialController, safeLocalStorage } from './tutorialController';
+import { createTutorialController, memoryFallbackStorage, safeLocalStorage, UNAVAILABLE_STORAGE } from './tutorialController';
 import { isTutorialSearch, tutorialGameInit } from './tutorialStore';
 import './app.css';
 
@@ -118,9 +118,11 @@ const onFrame = (draw: (now: number) => void) => {
   return () => void frameListeners.delete(draw);
 };
 // 계정 and 기록 보관소 (M1: this browser's storage). Until a callsign is set the radio uses the placeholder 갈매기.
+// Guard storage acquisition once at the assembly point so contexts that throw on window.localStorage still boot.
 // NAMES is one object the sound holds too, so a new callsign reaches it in place.
-const account = mockAccount(localStorage);
-const archive = mockArchive(localStorage, (x) => validateReplay(x).ok); // the sim's 재생 자료 format check
+const storage = safeLocalStorage();
+const account = mockAccount(storage ?? memoryFallbackStorage());
+const archive = mockArchive(storage ?? UNAVAILABLE_STORAGE, (x) => validateReplay(x).ok); // the sim's 재생 자료 format check
 const NAMES = { callsign: (await account.callsign()) ?? '갈매기', gridLetters: terrain.grid.letters };
 const claim: typeof account.claim = async (c) => {
   const r = await account.claim(c);
@@ -163,7 +165,7 @@ const watchNarrow = (l: () => void) => {
 const tutorial = createTutorialController({
   isTutorial,
   setup: tutorialSetup,
-  storage: safeLocalStorage(),
+  storage,
   isNarrow: () => NARROW.matches,
   notify: () => listeners.forEach((l) => l()),
   onAutoPause: () => {

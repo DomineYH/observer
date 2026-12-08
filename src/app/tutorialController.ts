@@ -56,6 +56,23 @@ export function safeLocalStorage(): KeyValueStorage | null {
   }
 }
 
+/** In-memory storage fallback for adapters when browser localStorage is blocked. */
+export function memoryFallbackStorage(): KeyValueStorage {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => void map.set(key, value),
+  };
+}
+
+/** Read-empty, write-failing storage fallback so archive submissions report save failure honestly when blocked. */
+export const UNAVAILABLE_STORAGE: KeyValueStorage = {
+  getItem: () => null,
+  setItem() {
+    throw new DOMException('storage unavailable', 'SecurityError');
+  },
+};
+
 export function createTutorialController(opts: TutorialControllerOptions): TutorialController {
   const { isTutorial, setup, storage, isNarrow, notify, onAutoPause, onExit } = opts;
   let progress: TutorialProgress = createTutorialProgress();
