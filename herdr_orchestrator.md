@@ -14,6 +14,7 @@ This document covers only **how** workers are launched, waited on and wound down
 
 ## 3. Handing over instructions
 - What goes to a pane is a single work order: the required fields of `templates.work_order` (objective, acceptance criteria, input refs and version, read/write scope, allowed actions, constraints and local discretion, stop conditions, deliverable, report route), the relevant verification-plan entries and shared constraints only (ORDER-2). Never send the full policy, this document or the host prompt (ENF-7).
+- Begin the objective with what the task is in software terms (e.g. "Browser game UI/test task: …"). In input refs, give only the spec sections the role needs, with the input version ORDER-2 requires; give a whole milestone spec only when the role checks the whole milestone (e.g. a milestone-wide agent check). Observed: Claude workers refused M5-3..6 with `[general_harms]` before any edit. The game's artillery vocabulary is the suspected trigger; it has not been confirmed.
 - Evidence roles (inspector/researcher) use `evidence_orders.order_defaults`: read-only on the target repository, a single write path `.routing/evidence/<order_id>.json` (ORDER-7).
 - Never ask a worker to relay anything to another pane. All relaying is done by the host (AUTH-2).
 
