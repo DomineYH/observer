@@ -407,7 +407,7 @@ for (const field of FIELDS) {
       g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
       expect(g.sim.state.radio.stage).toBe('effect');
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom') });
-      expect(g.steps).toEqual(IDS.filter((id) => id !== 'send-corr' && id !== 'review-debrief'));
+      expect(g.steps).toEqual(['pick-op', 'start-op', 'identify-target', 'lase-target', 'send-desc', 'send-eom']);
     }, 60_000);
 
     test('튜토리얼 각본: 우회 3 — 극좌표 표적위치를 받고, 지명사는 준비 쏴를 가리킨다', async () => {

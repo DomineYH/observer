@@ -66,8 +66,8 @@ const eomSent = (log: readonly RecordedInput[]) => log.findLastIndex((i) => i.a 
 const cleared = (s: ReadonlySimState) => s.clearTick >= 0 && !s.observerLost;
 /** Clear-driven 8 s end countdown running (excludes overrun countdowns where clearTick stays -1). */
 const clearing = (s: ReadonlySimState) => cleared(s) && s.endAt >= 0;
-/** Direct 효력사 has reached effect observation (currently in effect, already reported effect, or opened a follow-up mission). */
-const effectReached = (s: ReadonlySimState) => s.radio.stage === 'effect' || mission(s)!.report !== null || s.missions.length > 1;
+/** Direct 효력사 has reached effect observation on the current mission (in effect or already reported effect). */
+const effectReached = (s: ReadonlySimState) => s.radio.stage === 'effect' || mission(s)!.report !== null;
 
 const RULES: Record<StepId, StepRule> = {
   'pick-op': { done: ({ s }) => s.picked || s.phase !== 'prep' },
