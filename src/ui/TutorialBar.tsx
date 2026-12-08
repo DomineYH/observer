@@ -35,6 +35,9 @@ export function TutorialBar({ view, outOfView = false, onRestart, onExit }: Tuto
   const isWarn = view.status === 'incomplete';
   const showOutOfView = outOfView && (!view.target || (view.target.kind === 'view-point' && view.target.at === 'target'));
   const note = [view.hiddenTabNote, showOutOfView ? TUTORIAL_HINTS.outOfView : undefined, view.note].filter(Boolean).join(' ');
+  const liveText = [`튜토리얼 ${view.stepIndex + 1}/${view.stepCount}`, view.title, view.instruction, view.hiddenTabNote, view.note]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <aside aria-label="튜토리얼 안내" className="tutorial-bar" data-status={view.status}>
@@ -61,6 +64,9 @@ export function TutorialBar({ view, outOfView = false, onRestart, onExit }: Tuto
           튜토리얼 나가기
         </button>
       </span>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveText}
+      </div>
     </aside>
   );
 }
