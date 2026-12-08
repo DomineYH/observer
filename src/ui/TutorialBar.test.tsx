@@ -15,7 +15,7 @@ import { MapPanel } from './MapPanel';
 import { PositionForm } from './PositionForm';
 import { PrepPanel, type PrepState } from './PrepPanel';
 import { TutorialBar, type TutorialBarView } from './TutorialBar';
-import { TutorialOverlaySvg } from './TutorialOverlay';
+import { isTargetOffFov, TutorialOverlaySvg } from './TutorialOverlay';
 import type { HighlightGeometry } from './tutorialOverlay';
 
 type ButtonEl = ReactElement<{ type?: string; onClick?: () => void; children?: ReactNode }>;
@@ -136,6 +136,20 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     const step8Html = renderToStaticMarkup(<TutorialBar view={step8View} outOfView onRestart={() => {}} onExit={() => {}} />);
     expect(step8Html).not.toContain(TUTORIAL_HINTS.outOfView);
     expect(step8Html).toContain(TUTORIAL_HINTS.inFlight);
+
+    const arrow: HighlightGeometry = {
+      kind: 'arrow',
+      dir: 'left',
+      canvasRect: { x: 20, y: 60, w: 800, h: 450 },
+      rect: { x: 32, y: 269, w: 148, h: 32 },
+      label: '◀ 왼쪽으로 시선 돌리기',
+    };
+    const circle: HighlightGeometry = { kind: 'circle', cx: 420, cy: 285, r: 26, rect: { x: 394, y: 259, w: 52, h: 52 }, label: '적 보병' };
+    expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, arrow)).toBe(true);
+    expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, circle)).toBe(false);
+    expect(isTargetOffFov({ kind: 'view-point', at: 'last-impact' }, arrow)).toBe(false);
+    expect(isTargetOffFov({ kind: 'dom', key: 'composer' }, arrow)).toBe(false);
+    expect(isTargetOffFov({ kind: 'none' }, arrow)).toBe(false);
   });
 });
 

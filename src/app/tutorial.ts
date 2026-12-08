@@ -62,7 +62,7 @@ const amcReady = (s: ReadonlySimState) => s.radio.stage === 'ready' && mission(s
 const eomSent = (log: readonly RecordedInput[]) => log.findLastIndex((i) => i.a === 'eom') > log.findLastIndex((i) => i.a === 'call' || i.a === 'shift');
 
 const RULES: Record<StepId, StepRule> = {
-  'pick-op': { done: ({ s }) => s.picked },
+  'pick-op': { done: ({ s }) => s.picked || s.phase !== 'prep' },
   'start-op': { done: ({ s }) => s.phase === 'live' },
   'identify-target': { done: ({ s }) => s.platoons.some((p) => p.intel.stage >= 1) },
   'lase-target': {
@@ -106,7 +106,8 @@ const RULES: Record<StepId, StepRule> = {
       if (amcReady(s)) return FIRE_BUTTON;
       if (s.radio.stage === 'ready' || s.radio.stage === 'flight') return { target: NONE, note: HINTS.ffeFlight };
       if (s.radio.stage === 'wait') return { target: NONE, note: HINTS.waitFdc };
-      return { note: s.endAt >= 0 ? HINTS.paused : HINTS.alive };
+      if (s.radio.stage === 'effect' && s.endAt >= 0) return { note: HINTS.paused };
+      return s.endAt >= 0 ? {} : { note: HINTS.alive };
     },
   },
   'review-debrief': { done: ({ s, ui }) => s.phase === 'ended' && ui.debriefOpen },

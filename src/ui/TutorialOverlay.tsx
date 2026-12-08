@@ -32,6 +32,11 @@ function targetElement(target: TargetRef): Element | null {
   return null;
 }
 
+/** True only when an off-FOV arrow points at the Step 3 enemy target (never Step 8 last-impact). */
+export function isTargetOffFov(target: TargetRef, highlight: HighlightGeometry): boolean {
+  return highlight.kind === 'arrow' && target.kind === 'view-point' && target.at === 'target';
+}
+
 export function TutorialOverlaySvg({ highlight, viewport }: { highlight: HighlightGeometry; viewport: { w: number; h: number } }) {
   if (highlight.kind === 'none') return null;
 
@@ -220,7 +225,7 @@ export function TutorialOverlay({
         lastJson.current = json;
         setHighlight(next);
       }
-      const offFov = next.kind === 'arrow';
+      const offFov = isTargetOffFov(t, next);
       if (offFov !== lastOffFov.current) {
         lastOffFov.current = offFov;
         notifyOffFov(offFov);

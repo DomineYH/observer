@@ -1,6 +1,6 @@
 // Variant B sticky top cyan instructor strip (#228, #236): stays in document flow at the top of the viewport,
 // never overlaps controls or steals focus, and hides while 사후강평 is open (Rule 4).
-import { TUTORIAL_HINTS, type SectionId } from '@content/tutorial';
+import { TUTORIAL_HINTS, type SectionId, type TargetRef } from '@content/tutorial';
 
 export interface TutorialBarView {
   stepIndex: number;
@@ -10,6 +10,7 @@ export interface TutorialBarView {
   title: string;
   instruction: string;
   note: string | undefined;
+  target?: TargetRef;
   hiddenTabNote: string | undefined;
   hideStrip: boolean;
 }
@@ -32,7 +33,8 @@ export function TutorialBar({ view, outOfView = false, onRestart, onExit }: Tuto
   if (view.hideStrip) return null;
 
   const isWarn = view.status === 'incomplete';
-  const note = [view.hiddenTabNote, outOfView ? TUTORIAL_HINTS.outOfView : undefined, view.note].filter(Boolean).join(' ');
+  const showOutOfView = outOfView && (!view.target || (view.target.kind === 'view-point' && view.target.at === 'target'));
+  const note = [view.hiddenTabNote, showOutOfView ? TUTORIAL_HINTS.outOfView : undefined, view.note].filter(Boolean).join(' ');
 
   return (
     <aside aria-label="튜토리얼 안내" className="tutorial-bar" data-status={view.status}>
