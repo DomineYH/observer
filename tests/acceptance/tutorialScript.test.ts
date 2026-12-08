@@ -363,15 +363,17 @@ for (const field of FIELDS) {
       expect(effectPaused.view.note).toBe(HINTS.paused);
     }, 60_000);
 
-    test('튜토리얼 각본: 우회 2 — 바로 효력사를 부르면 수정 단계를 건너뛴다', async () => {
+    test('튜토리얼 각본: 우회 2 — 바로 효력사를 부르면 대기 중에는 send-desc에 머물고 effect 도달 시 수정 단계를 건너뛴다', async () => {
       const g = await tutorial(field);
       observe(g);
       callFor(g, 'ffe');
-      expect(g.view).toMatchObject({ step: 'send-eom', note: HINTS.waitFdc });
+      expect(g.sim.state.radio.stage).toBe('wait');
+      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.waitFdc });
       g.until(() => g.sim.state.radio.stage === 'flight');
-      expect(g.view).toMatchObject({ step: 'send-eom', target: { kind: 'none' }, note: HINTS.ffeFlight });
+      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.ffeFlight });
       g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
-      expect(g.view.step).toBe('send-eom');
+      expect(g.sim.state.radio.stage).toBe('effect');
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom') });
       expect(g.steps).toEqual(IDS.filter((id) => id !== 'send-corr' && id !== 'review-debrief'));
     }, 60_000);
 
