@@ -20,8 +20,8 @@ const CALM: Weather = { visibilityM: 24000, cloudPct: 15, windFromDeg: 0, windSp
 
 // Seed 24, chosen by a probe of seeds 1–40 and locked by tests/acceptance/tutorialMaterial.test.ts: through the
 // binoculars at 작전 개시 11 of 30 men are seen on 문경 and 30 of 30 on mock, the first mission's 비표준 조건 오차 is
-// 68.4 m on both, and the scripted 판 ends with the platoon 파괴 at tick 3134 (문경) and 3216 (mock).
-// A Map, so no 전장 name can reach an inherited object key.
+// 68.4 m on both, and the scripted 판 ends with the platoon 파괴 at tick 3134 (문경) and 3216 (mock). A Map, so no 전장
+// name can reach an inherited object key.
 const SETUPS = new Map<string, TutorialSetup>([
   ['mungyeong', { placement: TUTORIAL_MUNGYEONG, seed: 24, weather: CALM, guns: BASE_GUNS, initialSpeed: 1 }],
   ['mock', { placement: TUTORIAL_MOCK, seed: 24, weather: CALM, guns: BASE_GUNS, initialSpeed: 1 }],

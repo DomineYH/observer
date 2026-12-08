@@ -22,7 +22,7 @@ export const TUTORIAL_MUNGYEONG: Placement = {
     routes: {
       B: line([5600, 4680], [5640, 4610], [5690, 4330], [5880, 4330], [5960, 4100], [6040, 3940], [6200, 3700], [6220, 3600], [6250, 3510], [6490, 3410]),
     },
-    nais: [{ x: 5560, y: 5800, r: 250, conf: 'high' }],
+    nais: [{ x: 5600, y: 4680, r: 250, conf: 'high' }], // where the platoon sets off
     intelRoutes: [{ route: 'B', conf: 'high' }],
     timeLimitS: 2400, // 40분
     units: [{ type: 'inf', route: 'B', t0: 0 }], // 적 1소대
@@ -33,7 +33,7 @@ export const TUTORIAL_MUNGYEONG: Placement = {
     blurb: '한 접근로. 보병 1개 소대. 40분.',
     plannedOp: '1번 고지',
     enemy: '적 보병 1개 소대가 중앙 접근로를 따라 아군 2소대 진지 방향으로 이동 중.',
-    nais: ['팔영리 북쪽 골짜기 — 적 보병 소대 출발 지점'],
+    nais: ['중앙 접근로 북쪽 — 적 보병 소대 출발 지점'],
     routes: { B: '중앙 접근로' },
     conf: { high: '높음', medium: '보통', low: '낮음' },
     mission: '1번 고지에 관측소를 점령하고, 접근하는 적 보병 소대를 찾아 화력을 유도한다.',
