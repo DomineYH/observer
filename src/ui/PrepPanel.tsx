@@ -94,7 +94,7 @@ export function PrepPanel({ state, scenario, briefing, terrain, seed, seedKind, 
           : // ponytail: the particle is fixed as 를; both M2 배치 name the post "1번 고지". Pick by 받침 when a name ends in a consonant.
             `지도를 눌러 관측소 후보를 고르십시오. 고르지 않으면 계획된 ${briefing.plannedOp}를 점령합니다.`}
       </p>
-      <button type="button" onClick={() => pressStart({ state, live, queued, send })}>
+      <button type="button" data-tutorial={tutorial ? 'start-btn' : undefined} onClick={() => pressStart({ state, live, queued, send })}>
         관측소 점령 · 작전 개시
       </button>
       {terrain.credits.map((c) => (

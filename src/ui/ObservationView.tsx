@@ -40,9 +40,13 @@ export interface ObservationViewProps {
   friends: readonly Point[];
   /** 레이저 한도: a combat game's, from its 실전 수치. */
   laserLimit?: number;
+  /** Optional read-only mirror of latest rendered ViewGeometry for live tutorial overlay projection (#236). */
+  shownRef?: { current: { geom: ViewGeometry; w: number } | null };
+  /** 튜토리얼 강조 앵커 부착 여부 (#236). */
+  tutorial?: boolean;
 }
 
-export function ObservationView({ terrain, colours, weather, state, send, onFrame, showFps, quality, covered, friends, laserLimit }: ObservationViewProps) {
+export function ObservationView({ terrain, colours, weather, state, send, onFrame, showFps, quality, covered, friends, laserLimit, shownRef, tutorial }: ObservationViewProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hidden = useRef(covered); // read by the frame and key listeners, which outlive a render
   hidden.current = covered;
@@ -92,6 +96,7 @@ export function ObservationView({ terrain, colours, weather, state, send, onFram
       const a = aim.aim();
       const geom = renderView(buf, terrain, colours, eyeAt(terrain, state.op), a, on, weather, under);
       shown.current = { geom, w: buf.w };
+      if (shownRef) shownRef.current = shown.current;
       lctx.putImageData(image, 0, 0);
       c.imageSmoothingEnabled = false;
       c.drawImage(low, 0, 0, W, H);
@@ -192,7 +197,7 @@ export function ObservationView({ terrain, colours, weather, state, send, onFram
       <button type="button" aria-pressed={bino} disabled={state.post.state === 'moving'} onClick={() => aim.toggleBino()}>
         쌍안경
       </button>
-      <LaserButton state={state} limit={laserLimit} onLase={() => aim.lase()} />
+      <LaserButton state={state} limit={laserLimit} onLase={() => aim.lase()} tutorial={tutorial} />
       <AimPad aim={aim} />
       <LaseReadout lases={state.lases} mode={state.mode} grid={terrain.grid} spent={lasesLeft(state, laserLimit) === 0} />
     </section>

@@ -24,9 +24,11 @@ interface Props {
   transfer?: { e: number; n: number } | null;
   /** What was just said: a new 위치 보고 fill replaces the fields. */
   spoken?: Fill | null;
+  /** 튜토리얼 강조 앵커 부착 여부 (#236). */
+  tutorial?: boolean;
 }
 
-export function PositionForm({ op, grid, names, mode, send, pin, transfer, spoken = null }: Props) {
+export function PositionForm({ op, grid, names, mode, send, pin, transfer, spoken = null, tutorial }: Props) {
   const [at, setAt] = useState(() => {
     const g = mode === 'training' ? gridOf(grid, op) : pin;
     return g ? { e: four(g.e), n: four(g.n) } : { e: '', n: '' };
@@ -44,7 +46,7 @@ export function PositionForm({ op, grid, names, mode, send, pin, transfer, spoke
   const draft = posDraft(at.e, at.n);
   const sendRef = useSpokenSend(spoken?.form === 'pos' ? spoken : null, () => draft && send(draft.input));
   return (
-    <section aria-label="위치 보고">
+    <section aria-label="위치 보고" data-tutorial={tutorial ? 'pos-report' : undefined}>
       <p>관측소 위치 보고</p>
       현 위치 {grid.letters}{' '}
       {(['e', 'n'] as const).map((k) => (

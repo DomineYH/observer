@@ -3,6 +3,17 @@ import { Children, isValidElement, type ReactElement, type ReactNode } from 'rea
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { TAB_NOTES, TUTORIAL_HINTS, type SectionId } from '@content/tutorial';
+import { BASE } from '@content/scenarios/base';
+import { FULL_VIEW, type MapView } from '@render/mapView';
+import { terrainColours } from '@render/shade';
+import { CALL_ADJUST, desc, openRadio, started, toReady } from '../../tests/acceptance/mission';
+import { flatTerrain } from '../../tests/acceptance/terrain';
+import { Composer } from './Composer';
+import { LaserButton } from './Laser';
+import { LowerTabs } from './LowerTabs';
+import { MapPanel } from './MapPanel';
+import { PositionForm } from './PositionForm';
+import { PrepPanel, type PrepState } from './PrepPanel';
 import { TutorialBar, type TutorialBarView } from './TutorialBar';
 import { TutorialOverlaySvg } from './TutorialOverlay';
 import type { HighlightGeometry } from './tutorialOverlay';
@@ -156,5 +167,136 @@ describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
 
     const rightArrow = svgOf({ kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '오른쪽으로 시선 돌리기 ▶' });
     expect(rightArrow).toContain('오른쪽으로 시선 돌리기 ▶');
+  });
+});
+
+describe('data-tutorial 앵커와 읽기 전용 투영 ref (일반 판 무영향)', () => {
+  const terrain = flatTerrain();
+  const weather = {
+    visibilityM: 24000,
+    cloudPct: 15,
+    windFromDeg: 0,
+    windSpeedTenthMs: 0,
+    tempTenthC: 150,
+    precipTenthMmH: 0,
+    pressureHpa: 1013,
+    humidityPct: 50,
+  };
+  const names = { callsign: '갈매기', gridLetters: 'CH' };
+  const prepState: PrepState = { phase: 'prep', op: BASE.scenario.plannedOp, picked: false, reportDue: false };
+
+  test('튜토리얼 모드에서만 명시적 data-tutorial 앵커를 붙이고 일반 판 마크업은 바이트 동일하다', () => {
+    const prepNormal = renderToStaticMarkup(
+      <PrepPanel
+        state={prepState}
+        scenario={BASE.scenario}
+        briefing={BASE.briefing}
+        terrain={terrain}
+        seed={24}
+        seedKind="practice"
+        weather={weather}
+        send={() => {}}
+        queued={[]}
+        live={prepState}
+        preset={null}
+        onPreset={() => {}}
+        scenarios={[]}
+        mode="training"
+        onMode={() => {}}
+        gun="base"
+        onGun={() => {}}
+      />,
+    );
+    const prepTut = renderToStaticMarkup(
+      <PrepPanel
+        state={prepState}
+        scenario={BASE.scenario}
+        briefing={BASE.briefing}
+        terrain={terrain}
+        seed={24}
+        seedKind="practice"
+        weather={weather}
+        send={() => {}}
+        queued={[]}
+        live={prepState}
+        preset={null}
+        onPreset={() => {}}
+        scenarios={[]}
+        mode="training"
+        onMode={() => {}}
+        gun="base"
+        onGun={() => {}}
+        tutorial
+      />,
+    );
+    expect(prepNormal).not.toContain('data-tutorial');
+    expect(prepTut).toContain('data-tutorial="start-btn"');
+
+    const sim = started();
+    const laserNormal = renderToStaticMarkup(<LaserButton state={sim.state} onLase={() => {}} />);
+    const laserTut = renderToStaticMarkup(<LaserButton state={sim.state} onLase={() => {}} tutorial />);
+    expect(laserNormal).not.toContain('data-tutorial');
+    expect(laserTut).toContain('data-tutorial="lase-btn"');
+
+    const tabsNormal = renderToStaticMarkup(<LowerTabs tab="input" onTab={() => {}} />);
+    const tabsTut = renderToStaticMarkup(<LowerTabs tab="input" onTab={() => {}} tutorial />);
+    expect(tabsNormal).not.toContain('data-tutorial');
+    for (const t of ['tab-input', 'tab-map', 'tab-targets', 'tab-log']) expect(tabsTut).toContain(`data-tutorial="${t}"`);
+
+    const posNormal = renderToStaticMarkup(<PositionForm op={{ x: 320, y: 320 }} grid={terrain.grid} names={names} mode="training" send={() => {}} />);
+    const posTut = renderToStaticMarkup(<PositionForm op={{ x: 320, y: 320 }} grid={terrain.grid} names={names} mode="training" send={() => {}} tutorial />);
+    expect(posNormal).not.toContain('data-tutorial');
+    expect(posTut).toContain('data-tutorial="pos-report"');
+
+    openRadio(sim);
+    toReady(sim, desc(3, 'none', 'amc', 0, 'unknown'), CALL_ADJUST);
+    const compNormal = renderToStaticMarkup(
+      <Composer stage={sim.state.radio.stage} live platoons={sim.state.platoons} names={names} grid={terrain.grid} mode="training" send={() => {}} state={sim.state} />,
+    );
+    const compTut = renderToStaticMarkup(
+      <Composer stage={sim.state.radio.stage} live platoons={sim.state.platoons} names={names} grid={terrain.grid} mode="training" send={() => {}} state={sim.state} tutorial />,
+    );
+    expect(compNormal).not.toContain('data-tutorial');
+    expect(compTut).toContain('data-tutorial="composer"');
+    expect(compTut).toContain('data-tutorial="fire-btn"');
+
+    const viewRef: { current: MapView } = { current: { z: 4, x0: 10, y0: 10 } };
+    const mapNormal = renderToStaticMarkup(
+      <MapPanel
+        terrain={terrain}
+        scenario={BASE.scenario}
+        state={sim.state}
+        send={() => {}}
+        onFrame={() => () => {}}
+        weather={weather}
+        colours={terrainColours(terrain, weather)}
+        callsign="갈매기"
+        pin={null}
+        onPin={() => {}}
+        mark={null}
+        onTransfer={() => {}}
+      />,
+    );
+    const mapTut = renderToStaticMarkup(
+      <MapPanel
+        terrain={terrain}
+        scenario={BASE.scenario}
+        state={sim.state}
+        send={() => {}}
+        onFrame={() => () => {}}
+        weather={weather}
+        colours={terrainColours(terrain, weather)}
+        callsign="갈매기"
+        pin={null}
+        onPin={() => {}}
+        mark={null}
+        onTransfer={() => {}}
+        viewRef={viewRef}
+        tutorial
+      />,
+    );
+    expect(mapNormal).not.toContain('data-tutorial');
+    expect(mapTut).toContain('data-tutorial="full-map-btn"');
+    expect(viewRef.current).toEqual(FULL_VIEW);
   });
 });
