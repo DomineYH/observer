@@ -372,8 +372,18 @@ test('스모크: 튜토리얼 좁은 화면 390×600 — 계획 관측소 링 �
   const startBox = overlay.locator('rect.tutorial-ring');
   await expect(startBox).toHaveCount(1);
 
+  // Step 2 must auto-scroll start-btn into the narrow input pane's visible bounds.
+  await expect
+    .poll(async () => {
+      const p = (await inputPane.boundingBox())!;
+      const b = (await startBtn.boundingBox())!;
+      return b.y >= p.y - 1 && b.y + b.height <= p.y + p.height + 1;
+    }, { timeout: 5_000 })
+    .toBe(true);
+
   // Scroll input pane so the top half of start-btn sits above the pane (behind lower tabs) while still below the sticky bar.
   await inputPane.evaluate((pane) => {
+    (pane as HTMLElement).style.paddingBottom = '320px';
     const btn = pane.querySelector('[data-tutorial="start-btn"]')!;
     const pr = pane.getBoundingClientRect();
     const br = btn.getBoundingClientRect();

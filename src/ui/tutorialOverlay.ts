@@ -20,9 +20,9 @@ export interface ViewShown {
 }
 
 export type HighlightGeometry =
-  | { kind: 'box'; rect: ScreenRect; label?: string; tabOnly?: boolean }
-  | { kind: 'circle'; cx: number; cy: number; r: number; label?: string }
-  | { kind: 'arrow'; dir: 'left' | 'right'; canvasRect: ScreenRect; rect: ScreenRect; label: string }
+  | { kind: 'box'; rect: ScreenRect; label?: string; tabOnly?: boolean; clip?: ScreenRect }
+  | { kind: 'circle'; cx: number; cy: number; r: number; label?: string; clip?: ScreenRect }
+  | { kind: 'arrow'; dir: 'left' | 'right'; canvasRect: ScreenRect; rect: ScreenRect; label: string; clip?: ScreenRect }
   | { kind: 'none' };
 
 export interface ResolveInputs {
@@ -47,9 +47,67 @@ const ARROW_MARGIN = 12;
 const hasArea = (r: ScreenRect | null | undefined): r is ScreenRect => r != null && r.w > 0 && r.h > 0;
 const isTabAnchor = (key: TutorialAnchor): boolean => key.startsWith('tab-');
 
+/** Intersection of two screen rectangles, or null when they do not overlap with positive area. */
+export function intersectRect(a: ScreenRect, b: ScreenRect): ScreenRect | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const r = Math.min(a.x + a.w, b.x + b.w);
+  const bot = Math.min(a.y + a.h, b.y + b.h);
+  return r > x && bot > y ? { x, y, w: r - x, h: bot - y } : null;
+}
+
+/** True when `rect` extends beyond `bounds` on any edge. */
+export function isOutsideBounds(rect: ScreenRect, bounds: ScreenRect): boolean {
+  return rect.y < bounds.y || rect.y + rect.h > bounds.y + bounds.h || rect.x < bounds.x || rect.x + rect.w > bounds.x + bounds.w;
+}
+
 /** True when `rect` extends beyond the visible viewport (below sticky strip `topInset`). */
 export function isOutsideViewport(rect: ScreenRect, viewport: { w: number; h: number }, topInset = 0): boolean {
-  return rect.y < topInset || rect.y + rect.h > viewport.h || rect.x < 0 || rect.x + rect.w > viewport.w;
+  return isOutsideBounds(rect, { x: 0, y: topInset, w: viewport.w, h: Math.max(0, viewport.h - topInset) });
+}
+
+const axisDelta = (start: number, size: number, boundStart: number, boundSize: number): number => {
+  if (size > boundSize) return start - boundStart;
+  if (start < boundStart) return start - boundStart;
+  if (start + size > boundStart + boundSize) return start + size - (boundStart + boundSize);
+  return 0;
+};
+
+/** Minimal scroll delta to expose `rect` inside `bounds`; oversized targets align their leading edge. */
+export function scrollDeltaFor(rect: ScreenRect, bounds: ScreenRect): { dx: number; dy: number } {
+  return {
+    dx: axisDelta(rect.x, rect.w, bounds.x, bounds.w),
+    dy: axisDelta(rect.y, rect.h, bounds.y, bounds.h),
+  };
+}
+
+/** Rect to scroll into `bounds`: when a canvas containing a circle is larger than `bounds`, focus the ring instead of the whole canvas. */
+export function scrollBoxOf(highlight: HighlightGeometry, fallback: ScreenRect, bounds: ScreenRect): ScreenRect {
+  if (highlight.kind === 'circle' && (fallback.h > bounds.h || fallback.w > bounds.w)) {
+    const pad = 8;
+    const topPad = highlight.label ? 28 : pad;
+    return {
+      x: highlight.cx - highlight.r - pad,
+      y: highlight.cy - highlight.r - topPad,
+      w: (highlight.r + pad) * 2,
+      h: highlight.r * 2 + topPad + pad,
+    };
+  }
+  return fallback;
+}
+
+/** Clips a resolved highlight to `clip` (e.g. a narrow scrollable pane); returns `none` when completely scrolled out of view. */
+export function clipHighlight(highlight: HighlightGeometry, clip: ScreenRect | null): HighlightGeometry {
+  if (highlight.kind === 'none' || !clip) return highlight;
+  if (highlight.kind === 'box') {
+    const visible = intersectRect(highlight.rect, clip);
+    return visible ? { ...highlight, rect: visible, clip } : { kind: 'none' };
+  }
+  if (highlight.kind === 'circle') {
+    const ringBox: ScreenRect = { x: highlight.cx - highlight.r, y: highlight.cy - highlight.r, w: highlight.r * 2, h: highlight.r * 2 };
+    return intersectRect(ringBox, clip) ? { ...highlight, clip } : { kind: 'none' };
+  }
+  return intersectRect(highlight.canvasRect, clip) ? { ...highlight, clip } : { kind: 'none' };
 }
 
 /** Shortest signed azimuth turn in mils ([-3200, 3200)) from current sight heading `h` to `world` from `eye`. */

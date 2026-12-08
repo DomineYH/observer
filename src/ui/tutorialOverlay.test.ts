@@ -7,8 +7,13 @@ import { centreOn, FULL_VIEW, type MapView } from '@render/mapView';
 import { eyeAt, focalOf, type ViewGeometry } from '@render/projection';
 import { flatTerrain } from '../../tests/acceptance/terrain';
 import {
+  clipHighlight,
+  intersectRect,
+  isOutsideBounds,
   isOutsideViewport,
   resolveHighlight,
+  scrollBoxOf,
+  scrollDeltaFor,
   type HighlightAnchor,
   type ResolveInputs,
   type ScreenRect,
@@ -272,5 +277,48 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     expect(isOutsideViewport({ x: 0, y: 851, w: 100, h: 50 }, vp, inset)).toBe(true);
     expect(isOutsideViewport({ x: -1, y: 100, w: 100, h: 50 }, vp, inset)).toBe(true);
     expect(isOutsideViewport({ x: 1181, y: 100, w: 100, h: 50 }, vp, inset)).toBe(true);
+  });
+
+  test('좁은 화면 패널 경계·스크롤 델타·오버레이 클리핑 경계 잠금', () => {
+    const pane: ScreenRect = { x: 0, y: 360, w: 390, h: 240 };
+
+    // intersectRect boundaries: touching edges (0 overlap) -> null; 1 px overlap -> positive area.
+    expect(intersectRect({ x: 0, y: 300, w: 390, h: 60 }, pane)).toBeNull();
+    expect(intersectRect({ x: 0, y: 300, w: 390, h: 61 }, pane)).toEqual({ x: 0, y: 360, w: 390, h: 1 });
+
+    // Form sitting above the scrollable pane (y=260..340) yet below sticky bar (56): inside window, outside pane.
+    const abovePane: ScreenRect = { x: 8, y: 260, w: 374, h: 80 };
+    expect(isOutsideViewport(abovePane, { w: 390, h: 600 }, 56)).toBe(false);
+    expect(isOutsideBounds(abovePane, pane)).toBe(true);
+    expect(scrollDeltaFor(abovePane, pane)).toEqual({ dx: 0, dy: -100 });
+
+    // Oversized form taller than pane: aligns top edge with pane.y.
+    expect(scrollDeltaFor({ x: 8, y: 320, w: 374, h: 400 }, pane)).toEqual({ dx: 0, dy: -40 });
+    expect(scrollDeltaFor({ x: 8, y: 360, w: 374, h: 400 }, pane)).toEqual({ dx: 0, dy: 0 });
+
+    // Tall map canvas on short portrait pane: scrollBoxOf focuses the ring box, producing positive dy to expose it.
+    const tallCanvas: ScreenRect = { x: 6, y: 360, w: 378, h: 378 };
+    const ring = { kind: 'circle' as const, cx: 195, cy: 670, r: 22, label: '계획 관측소' };
+    const focus = scrollBoxOf(ring, tallCanvas, pane);
+    expect(scrollDeltaFor(focus, pane).dy).toBeGreaterThan(0);
+
+    // Canvas that fits inside bounds: scrollBoxOf keeps the full canvas (e.g. wide-screen observation view).
+    const fitsCanvas: ScreenRect = { x: 20, y: 30, w: 800, h: 450 };
+    const wideBounds: ScreenRect = { x: 0, y: 56, w: 1280, h: 844 };
+    expect(scrollBoxOf(ring, fitsCanvas, wideBounds)).toEqual(fitsCanvas);
+
+    // clipHighlight: partially clipped box gets intersected rect + clip; completely hidden box/circle becomes none.
+    const partial = clipHighlight({ kind: 'box', rect: { x: 8, y: 320, w: 374, h: 100 } }, pane);
+    expect(partial).toEqual({ kind: 'box', rect: { x: 8, y: 360, w: 374, h: 60 }, clip: pane });
+    expect(clipHighlight({ kind: 'box', rect: { x: 8, y: 200, w: 374, h: 160 } }, pane)).toEqual({ kind: 'none' });
+    expect(clipHighlight({ kind: 'circle', cx: 195, cy: 338, r: 22, label: '계획 관측소' }, pane)).toEqual({ kind: 'none' });
+    expect(clipHighlight({ kind: 'circle', cx: 195, cy: 339, r: 22, label: '계획 관측소' }, pane)).toEqual({
+      kind: 'circle',
+      cx: 195,
+      cy: 339,
+      r: 22,
+      label: '계획 관측소',
+      clip: pane,
+    });
   });
 });
