@@ -11,9 +11,12 @@ import { unpackTerrain } from '@adapters/terrainFile/unpack';
 import { generateTerrain } from '@adapters/mock/terrain';
 import { TAB_NOTES, TUTORIAL_HINTS as HINTS, TUTORIAL_STEPS, tutorialOf, type StepId } from '@content/tutorial';
 import { advanceTutorial, createTutorialProgress, type TutorialUiState, type TutorialView } from '@app/tutorial';
+import { createTutorialController } from '@app/tutorialController';
+import { readTutorialRecord } from '@app/tutorialStore';
 import { createSession } from '@app/session';
 import { corrDraft, deviation, suggestion, type CorrForm } from '@ui/correction';
 import { desc, EOM, FIRE, POS_SKIP } from './mission';
+import { memoryStorage } from './storage';
 
 const FIELDS = ['mungyeong', 'mock'] as const;
 const IDS: StepId[] = ['pick-op', 'start-op', 'identify-target', 'lase-target', 'call-fire', 'send-loc', 'send-desc', 'send-corr', 'send-eom', 'review-debrief'];
@@ -57,6 +60,7 @@ async function tutorial(field: string, ui: Partial<TutorialUiState> = {}) {
   };
   const g = {
     sim,
+    session,
     sc,
     terrain,
     screen,
@@ -309,7 +313,7 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'identify-target', section: 2, status: 'active', target: { kind: 'view-point', at: 'target' } });
     }, 60_000);
 
-    test('튜토리얼 각본: send-eom은 effect 단계에서 endAt >= 0일 때만 일시정지 문구와 자동 일시정지를 낸다', async () => {
+    test('튜토리얼 각본: send-eom은 effect 단계에서 실제 섬멸(clearTick >= 0)과 endAt >= 0일 때만 일시정지 문구와 자동 일시정지를 낸다', async () => {
       const g = await tutorial(field);
       observe(g);
       callFor(g, 'ffe', () => g.grid(60, 0));
@@ -321,26 +325,36 @@ for (const field of FIELDS) {
       const base = g.sim.state;
       const inAdjust = advanceTutorial(
         { step: 'send-eom', status: 'active', autoPausedForEom: false },
-        { ...base, endAt: 100, radio: { ...base.radio, stage: 'adjust' } },
+        { ...base, clearTick: 0, endAt: 100, radio: { ...base.radio, stage: 'adjust' } },
         [],
         g.screen,
       );
       expect(inAdjust.view.shouldAutoPause).toBe(false);
       expect(inAdjust.view.note).not.toBe(HINTS.paused);
 
-      // Boundary: effect stage at endAt === -1 (not paused, alive hint) vs endAt === 0 (paused, HINTS.paused).
+      // Boundary: effect stage at endAt === -1 (not paused, alive hint) vs endAt === 0 with clearTick === 0 (paused, HINTS.paused).
       const effectAlive = advanceTutorial(
         { step: 'send-eom', status: 'active', autoPausedForEom: false },
-        { ...base, endAt: -1, radio: { ...base.radio, stage: 'effect' } },
+        { ...base, clearTick: 0, endAt: -1, radio: { ...base.radio, stage: 'effect' } },
         [],
         g.screen,
       );
       expect(effectAlive.view.shouldAutoPause).toBe(false);
       expect(effectAlive.view.note).toBe(HINTS.alive);
 
+      // Boundary: overrun countdown (clearTick === -1, endAt === 0) must NOT auto-pause or emit HINTS.paused.
+      const effectOverran = advanceTutorial(
+        { step: 'send-eom', status: 'active', autoPausedForEom: false },
+        { ...base, clearTick: -1, endAt: 0, radio: { ...base.radio, stage: 'effect' } },
+        [],
+        g.screen,
+      );
+      expect(effectOverran.view.shouldAutoPause).toBe(false);
+      expect(effectOverran.view.note).not.toBe(HINTS.paused);
+
       const effectPaused = advanceTutorial(
         { step: 'send-eom', status: 'active', autoPausedForEom: false },
-        { ...base, endAt: 0, radio: { ...base.radio, stage: 'effect' } },
+        { ...base, clearTick: 0, endAt: 0, radio: { ...base.radio, stage: 'effect' } },
         [],
         g.screen,
       );
@@ -407,6 +421,41 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'send-eom', note: HINTS.paused });
       expect(g.send(EOM('neutralized'))).toBe(true);
       expect(g.view.step).toBe('review-debrief');
+    }, 60_000);
+
+    test('튜토리얼 각본: 우회 5(진지 돌파 패배) — 미무력화 임무끝 뒤 적이 아군 진지를 돌파하면 미완료로 끝나고 완료 기록을 남기지 않는다', async () => {
+      const storage = memoryStorage();
+      const setup = tutorialOf(field);
+      const ctrl = createTutorialController({
+        isTutorial: true,
+        setup,
+        storage,
+        isNarrow: () => false,
+        notify: () => {},
+        onAutoPause: () => {},
+        onExit: () => {},
+      });
+      const g = await tutorial(field);
+      const syncCtrl = (debriefOpen = false) => ctrl.sync(g.sim.state, g.session.log, debriefOpen);
+      observe(g);
+      callFor(g, 'ffe', () => g.grid(60, 0)); // deliberate miss
+      g.until(() => g.sim.state.radio.stage === 'effect');
+      expect(g.send(EOM('ineffective'))).toBe(true);
+      syncCtrl(false);
+      // Let the intact platoon march to the end of its route and overrun without neutralizing it.
+      for (let k = 0; k < 50_000 && g.sim.state.phase !== 'ended'; k++) {
+        g.tick();
+        syncCtrl(false);
+      }
+      expect(g.sim.state.phase).toBe('ended');
+      expect(g.sim.state.platoons[0]!.state).toBe('overran');
+      expect(g.sim.state.clearTick).toBe(-1);
+      expect(g.view).toMatchObject({ step: 'send-eom', status: 'incomplete', completedNow: false, note: HINTS.incomplete });
+      g.screen.debriefOpen = true;
+      expect(g.look()).toMatchObject({ step: 'send-eom', status: 'incomplete', completedNow: false });
+      syncCtrl(true);
+      expect(ctrl.view).toMatchObject({ step: 'send-eom', status: 'incomplete', completedNow: false });
+      expect(readTutorialRecord(storage)).toBeNull();
     }, 60_000);
 
     test('튜토리얼 각본: 좁은 화면 — 숨은 아래 탭 안의 대상은 그 탭 단추로 바꿔 가리킨다', async () => {
