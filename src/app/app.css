@@ -278,10 +278,15 @@ td:last-child {
 .tutorial-ring {
   animation: tutorialPulse 1.6s ease-in-out infinite;
 }
+.tutorial-shell [data-tutorial],
+.tutorial-shell canvas[aria-label='지도'],
+.tutorial-shell canvas[aria-label='관측 화면'] {
+  scroll-margin-top: 72px;
+}
 .tutorial-bar {
   position: sticky;
   top: 0;
-  z-index: 35;
+  z-index: 45;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
