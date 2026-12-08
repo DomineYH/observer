@@ -1,0 +1,133 @@
+// Pure screen-coordinate resolution for tutorial TargetRef (#236): runs in Node without DOM, reusing render/mapView
+// projector and render/projection project so highlight circles track pan, zoom, and live aim identically to the canvases.
+import type { Point, TerrainData } from '@sim';
+import type { TargetRef, TutorialAnchor } from '@content/tutorial';
+import { FULL_VIEW, projector, type MapView } from '@render/mapView';
+import { eyeAt, MIL, project, type ViewGeometry } from '@render/projection';
+
+export interface ScreenRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type HighlightAnchor = TutorialAnchor | 'full-map-btn';
+
+export interface ViewShown {
+  geom: ViewGeometry;
+  w: number;
+}
+
+export type HighlightGeometry =
+  | { kind: 'box'; rect: ScreenRect; label?: string; tabOnly?: boolean }
+  | { kind: 'circle'; cx: number; cy: number; r: number; rect: ScreenRect; label?: string }
+  | { kind: 'arrow'; dir: 'left' | 'right'; canvasRect: ScreenRect; rect: ScreenRect; label: string }
+  | { kind: 'none' };
+
+export interface ResolveInputs {
+  domRect: (key: HighlightAnchor) => ScreenRect | null;
+  mapCanvasRect: ScreenRect | null;
+  viewCanvasRect: ScreenRect | null;
+  terrain: TerrainData;
+  mapView: MapView | null;
+  viewShown: ViewShown | null;
+  plannedOp: Point;
+  targetWorld: Point | null;
+  lastImpactWorld: Point | null;
+}
+
+const MIN_MAP_RING_PX = 22;
+const MAX_MAP_RING_PX = 56;
+const VIEW_RING_PX = 26;
+const ARROW_W = 148;
+const ARROW_H = 32;
+const ARROW_MARGIN = 12;
+
+const hasArea = (r: ScreenRect | null | undefined): r is ScreenRect => r != null && r.w > 0 && r.h > 0;
+const isTabAnchor = (key: TutorialAnchor): boolean => key.startsWith('tab-');
+
+/** True when `rect` extends beyond the visible viewport (below sticky strip `topInset`). */
+export function isOutsideViewport(rect: ScreenRect, viewport: { w: number; h: number }, topInset = 0): boolean {
+  return rect.y < topInset || rect.y + rect.h > viewport.h || rect.x < 0 || rect.x + rect.w > viewport.w;
+}
+
+/** Shortest signed azimuth turn in mils ([-3200, 3200)) from current sight heading `h` to `world` from `eye`. */
+function turnDirection(eye: Point, h: number, world: Point): 'left' | 'right' {
+  const bearingMil = (((Math.atan2(world.x - eye.x, world.y - eye.y) * MIL) % 6400) + 6400) % 6400;
+  const delta = ((((bearingMil - h) % 6400) + 9600) % 6400) - 3200;
+  return delta < 0 ? 'left' : 'right';
+}
+
+export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): HighlightGeometry {
+  if (target.kind === 'none') return { kind: 'none' };
+
+  if (target.kind === 'dom') {
+    const rect = inputs.domRect(target.key);
+    if (!hasArea(rect)) return { kind: 'none' };
+    return isTabAnchor(target.key) ? { kind: 'box', rect, tabOnly: true } : { kind: 'box', rect };
+  }
+
+  if (target.kind === 'map-point') {
+    const world = target.at === 'planned-op' ? inputs.plannedOp : inputs.targetWorld;
+    const canvas = inputs.mapCanvasRect;
+    if (!world || !hasArea(canvas)) return { kind: 'none' };
+
+    const p = projector(inputs.terrain, inputs.mapView ?? FULL_VIEW, canvas.w);
+    const lx = p.x(world.x);
+    const ly = p.y(world.y);
+    if (lx < 0 || lx > canvas.w || ly < 0 || ly > canvas.h) {
+      const fullBtn = inputs.domRect('full-map-btn');
+      return { kind: 'box', rect: hasArea(fullBtn) ? fullBtn : canvas, label: '전체 지도' };
+    }
+
+    const cx = canvas.x + lx;
+    const cy = canvas.y + ly;
+    const r = Math.max(MIN_MAP_RING_PX, Math.min(MAX_MAP_RING_PX, Math.round(target.radiusM * p.k)));
+    return {
+      kind: 'circle',
+      cx,
+      cy,
+      r,
+      rect: { x: cx - r, y: cy - r, w: r * 2, h: r * 2 },
+      label: target.at === 'planned-op' ? '계획 관측소' : '표적',
+    };
+  }
+
+  // target.kind === 'view-point'
+  const world = target.at === 'target' ? inputs.targetWorld : inputs.lastImpactWorld;
+  const canvas = inputs.viewCanvasRect;
+  if (!world || !hasArea(canvas)) return { kind: 'none' };
+
+  const shown = inputs.viewShown;
+  if (!shown || shown.w <= 0) return { kind: 'box', rect: canvas };
+
+  const targetEye = eyeAt(inputs.terrain, world);
+  const pr = project(shown.geom, targetEye);
+  const bufH = Math.round((shown.w * 9) / 16);
+  if (pr && pr.sx >= 0 && pr.sx <= shown.w && pr.sy >= 0 && pr.sy <= bufH) {
+    const cx = canvas.x + (pr.sx / shown.w) * canvas.w;
+    const cy = canvas.y + (pr.sy / bufH) * canvas.h;
+    return {
+      kind: 'circle',
+      cx,
+      cy,
+      r: VIEW_RING_PX,
+      rect: { x: cx - VIEW_RING_PX, y: cy - VIEW_RING_PX, w: VIEW_RING_PX * 2, h: VIEW_RING_PX * 2 },
+      label: target.at === 'target' ? '적 보병' : '탄착',
+    };
+  }
+
+  const dir = turnDirection(shown.geom.eye, shown.geom.h, targetEye);
+  const rect: ScreenRect =
+    dir === 'left'
+      ? { x: canvas.x + ARROW_MARGIN, y: canvas.y + canvas.h / 2 - ARROW_H / 2, w: ARROW_W, h: ARROW_H }
+      : { x: canvas.x + canvas.w - ARROW_W - ARROW_MARGIN, y: canvas.y + canvas.h / 2 - ARROW_H / 2, w: ARROW_W, h: ARROW_H };
+  return {
+    kind: 'arrow',
+    dir,
+    canvasRect: canvas,
+    rect,
+    label: dir === 'left' ? '◀ 왼쪽으로 시선 돌리기' : '오른쪽으로 시선 돌리기 ▶',
+  };
+}
