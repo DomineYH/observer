@@ -332,3 +332,74 @@ test('스모크: 튜토리얼 차단 저장소 — localStorage 접근이 Securi
   await expect(page.locator('svg[data-tutorial-overlay="true"] circle.tutorial-ring')).toHaveCount(1);
   expect(pageErrors).toEqual([]);
 });
+
+test('스모크: 튜토리얼 좁은 화면 390×600 — 계획 관측소 링 노출과 입력 패널 클리핑', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto('/?tutorial=1');
+
+  const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
+  const overlay = page.locator('svg[data-tutorial-overlay="true"]');
+  await expect(bar).toBeVisible();
+
+  // Short portrait viewport: opening the map tab must scroll the map pane so the planned OP ring is visible inside the pane.
+  await tab(page, '지도').click();
+  const mapPane = page.locator('[data-panel="map"]');
+  const mapCircle = overlay.locator('circle.tutorial-ring');
+  await expect(mapCircle).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const paneBox = (await mapPane.boundingBox())!;
+      const ring = await mapCircle.evaluate((el) => ({
+        cy: Number(el.getAttribute('cy')),
+        r: Number(el.getAttribute('r')),
+      }));
+      return {
+        topOk: ring.cy - ring.r >= paneBox.y - 1,
+        bottomOk: ring.cy + ring.r <= paneBox.y + paneBox.height + 1,
+      };
+    }, { timeout: 5_000 })
+    .toEqual({ topOk: true, bottomOk: true });
+
+  // Click planned OP to advance to Step 2 (start-op), then switch to '입력' tab.
+  const opPt = await circleCenter(mapCircle);
+  await page.mouse.click(opPt.x, opPt.y);
+  await expect(bar).toContainText('튜토리얼 2/10');
+  await tab(page, '입력').click();
+
+  const inputPane = page.locator('[data-panel="input"]');
+  const startBtn = page.locator('[data-tutorial="start-btn"]');
+  await expect(startBtn).toBeVisible();
+  const startBox = overlay.locator('rect.tutorial-ring');
+  await expect(startBox).toHaveCount(1);
+
+  // Scroll input pane so the top half of start-btn sits above the pane (behind lower tabs) while still below the sticky bar.
+  await inputPane.evaluate((pane) => {
+    const btn = pane.querySelector('[data-tutorial="start-btn"]')!;
+    const pr = pane.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    pane.scrollTop += br.top - pr.top + br.height / 2;
+  });
+  await nextFrames(page);
+
+  const paneBox = (await inputPane.boundingBox())!;
+  const barBox = (await bar.boundingBox())!;
+  const btnBox = (await startBtn.boundingBox())!;
+  // Confirm the test actually placed start-btn's top above the pane yet below the sticky bar.
+  expect(btnBox.y).toBeLessThan(paneBox.y);
+  expect(btnBox.y).toBeGreaterThan(barBox.y + barBox.height);
+
+  // SVG highlight border must stay clipped within the visible input pane (never bleeding upward over lower tabs).
+  const ringTop = await startBox.evaluate((el) => Number(el.getAttribute('y')));
+  expect(ringTop).toBeGreaterThanOrEqual(paneBox.y - 1);
+  await expect(overlay.locator('clipPath rect')).toHaveCount(1);
+
+  // Scroll start-btn completely above the pane: overlay must hide instead of drawing across lower tabs.
+  await inputPane.evaluate((pane) => {
+    const btn = pane.querySelector('[data-tutorial="start-btn"]')!;
+    const pr = pane.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    pane.scrollTop += br.bottom - pr.top + 8;
+  });
+  await nextFrames(page);
+  await expect(startBox).toHaveCount(0);
+});

@@ -76,5 +76,6 @@
   "tutorial.spec.ts › 스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·포커스 유지·강평·저장·다시 하기": 24.5,
   "tutorial.spec.ts › 스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지도 강조·비가림": 8.6,
   "tutorial.spec.ts › 스모크: 튜토리얼 차단 저장소 — localStorage 접근이 SecurityError를 던져도 부팅된다": 3.0,
+  "tutorial.spec.ts › 스모크: 튜토리얼 좁은 화면 390×600 — 계획 관측소 링 노출과 입력 패널 클리핑": 4.0,
   "voice.spec.ts › 스모크: 음성 — 말로 호출한다": 6
 }
