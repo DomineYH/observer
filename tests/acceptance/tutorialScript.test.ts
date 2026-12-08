@@ -414,9 +414,7 @@ for (const field of FIELDS) {
       g.tick(); // the clock runs on
       expect(g.send(EOM('ineffective'))).toBe(true); // 임무끝 with the platoon still up -> radio returns to idle
       expect(g.sim.state.radio.stage).toBe('idle');
-      expect(g.view).toMatchObject({ step: 'send-eom', status: 'active', target: COMPOSER, instruction: stepInst('call-fire') });
-      expect(g.view.note).not.toBe(HINTS.alive);
-      expect(g.view.note).toBeTruthy();
+      expect(g.view).toMatchObject({ step: 'send-eom', status: 'active', target: COMPOSER, instruction: stepInst('call-fire'), note: HINTS.newMission });
       // 마무리 사격: follow the recovery instructions through call -> loc -> desc -> adjust -> ffe while keeping step monotonic.
       expect(g.send({ a: 'call', v: ['adjust'] })).toBe(true);
       expect(g.view).toMatchObject({ step: 'send-eom', note: HINTS.waitFdc });

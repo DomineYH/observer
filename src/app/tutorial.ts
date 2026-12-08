@@ -45,6 +45,7 @@ interface Seen {
 }
 interface Guide {
   target?: TargetRef;
+  instruction?: string;
   note?: string;
 }
 interface StepRule {
@@ -54,6 +55,7 @@ interface StepRule {
 
 const NONE: TargetRef = { kind: 'none' };
 const FIRE_BUTTON: Guide = { target: { kind: 'dom', key: 'fire-btn' }, note: HINTS.fireReady };
+const INST = Object.fromEntries(TUTORIAL_STEPS.map((d) => [d.id, d.instruction])) as Record<StepId, string>;
 
 const mission = (s: ReadonlySimState) => s.missions.at(-1);
 /** 지명사 at 사격준비 끝: the battery waits for 준비 쏴. */
@@ -107,9 +109,32 @@ const RULES: Record<StepId, StepRule> = {
     // 우회 5: a 임무끝 with the enemy still up ends nothing; the step waits for an actual clear.
     done: ({ s, log }) => clearing(s) && eomSent(log),
     guide: ({ s }) => {
+      const m = mission(s);
       if (amcReady(s)) return FIRE_BUTTON;
-      if (s.radio.stage === 'ready' || s.radio.stage === 'flight') return { target: NONE, note: HINTS.ffeFlight };
-      if (s.radio.stage === 'wait') return { target: NONE, note: HINTS.waitFdc };
+      if (s.radio.stage === 'idle')
+        return s.reportDue
+          ? { target: { kind: 'dom', key: 'pos-report' }, instruction: INST['call-fire'], note: HINTS.reportDue }
+          : { instruction: INST['call-fire'], note: HINTS.newMission };
+      if (s.radio.stage === 'loc') return { instruction: INST['send-loc'] };
+      if (s.radio.stage === 'desc') return { instruction: INST['send-desc'] };
+      if (s.radio.stage === 'adjust')
+        return { instruction: INST['send-corr'], note: m && m.corrections > 0 ? HINTS.readjust : undefined };
+      if (s.radio.stage === 'ready' || s.radio.stage === 'flight') {
+        if (m?.phase === 'adjust')
+          return {
+            target: m.impacts.length > 0 ? { kind: 'view-point', at: 'last-impact' } : NONE,
+            instruction: INST['send-corr'],
+            note: HINTS.inFlight,
+          };
+        return { target: NONE, note: HINTS.ffeFlight };
+      }
+      if (s.radio.stage === 'wait') {
+        if (m && m.location === null) return { target: NONE, instruction: INST['send-loc'], note: HINTS.waitFdc };
+        if (m && m.description === null) return { target: NONE, instruction: INST['send-desc'], note: HINTS.waitFdc };
+        if (m?.phase === 'adjust') return { target: NONE, instruction: INST['send-corr'], note: HINTS.inFlight };
+        return { target: NONE, note: HINTS.waitFdc };
+      }
+      if (s.radio.stage === 'off') return { target: NONE, note: HINTS.radioCheck };
       if (s.radio.stage === 'effect' && clearing(s)) return { note: HINTS.paused };
       return clearing(s) ? {} : { note: HINTS.alive };
     },
@@ -150,7 +175,7 @@ export function advanceTutorial(
       section: def.section,
       status,
       title: def.title,
-      instruction: def.instruction,
+      instruction: guide.instruction ?? def.instruction,
       note: guide.note,
       target: tab ? { kind: 'dom', key: `tab-${tab}` } : target,
       hiddenTabNote: tab && TAB_NOTES[tab],
