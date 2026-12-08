@@ -83,8 +83,21 @@ export function scrollDeltaFor(rect: ScreenRect, bounds: ScreenRect): { dx: numb
   };
 }
 
-/** Rect to scroll into `bounds`: when a canvas containing a circle is larger than `bounds`, focus the ring instead of the whole canvas. */
+/** Rect to scroll into `bounds`: use the resolved box (e.g. `전체 지도` fallback) or oversized-canvas ring instead of the whole canvas. */
 export function scrollBoxOf(highlight: HighlightGeometry, fallback: ScreenRect, bounds: ScreenRect): ScreenRect {
+  if (highlight.kind === 'box') {
+    if (highlight.label && !highlight.tabOnly) {
+      const pad = 4;
+      const topPad = 28;
+      return {
+        x: highlight.rect.x - pad,
+        y: highlight.rect.y - topPad,
+        w: highlight.rect.w + pad * 2,
+        h: highlight.rect.h + topPad + pad,
+      };
+    }
+    return highlight.rect;
+  }
   if (highlight.kind === 'circle' && (fallback.h > bounds.h || fallback.w > bounds.w)) {
     const pad = 8;
     const topPad = highlight.label ? 28 : pad;

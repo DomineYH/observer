@@ -72,6 +72,26 @@ function targetElement(target: TargetRef): Element | null {
   return null;
 }
 
+const isMapFallback = (target: TargetRef, highlight: HighlightGeometry): boolean => target.kind === 'map-point' && highlight.kind === 'box';
+
+function resolvedElement(target: TargetRef, highlight: HighlightGeometry): Element | null {
+  return isMapFallback(target, highlight) ? (queryAnchor('full-map-btn') ?? queryMapCanvas()) : targetElement(target);
+}
+
+function scrollHighlightIntoView(target: TargetRef, resolved: HighlightGeometry): void {
+  const el = resolvedElement(target, resolved);
+  const rect = rectOfElement(el);
+  if (!el || !rect) return;
+  const bounds = visibleBoundsOf(el);
+  if (!bounds) return;
+  const focusRect = scrollBoxOf(resolved, rect, bounds);
+  const { dx, dy } = scrollDeltaFor(focusRect, bounds);
+  if (dx === 0 && dy === 0) return;
+  const pane = scrollContainerOf(el);
+  if (pane) pane.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+  else window.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+}
+
 function LabelPill({ x, y, label }: { x: number; y: number; label: string }) {
   return (
     <g transform={`translate(${x}, ${y})`}>
@@ -237,6 +257,7 @@ export function TutorialOverlay({
   }));
   const lastJson = useRef('');
   const lastOffFov = useRef(false);
+  const lastFallback = useRef(false);
   const liveRefs = useRef({ target, terrain, plannedOp, targetWorld, lastImpactWorld, onOffFov });
   liveRefs.current = { target, terrain, plannedOp, targetWorld, lastImpactWorld, onOffFov };
 
@@ -244,12 +265,10 @@ export function TutorialOverlay({
 
   // Rule 1: on step/target change, smoothly scroll off-bounds target into its visible pane/viewport without stealing focus.
   useEffect(() => {
-    if (hide || target.kind === 'none') return;
-    const el = targetElement(target);
-    const rect = rectOfElement(el);
-    if (!el || !rect) return;
-    const bounds = visibleBoundsOf(el);
-    if (!bounds) return;
+    if (hide || target.kind === 'none') {
+      lastFallback.current = false;
+      return;
+    }
     const { terrain: terr, plannedOp: op, targetWorld: tw, lastImpactWorld: lw } = liveRefs.current;
     const resolved = resolveHighlight(target, {
       domRect: (key: HighlightAnchor) => rectOfElement(queryAnchor(key)),
@@ -262,18 +281,15 @@ export function TutorialOverlay({
       targetWorld: tw(),
       lastImpactWorld: lw(),
     });
-    const focusRect = scrollBoxOf(resolved, rect, bounds);
-    const { dx, dy } = scrollDeltaFor(focusRect, bounds);
-    if (dx === 0 && dy === 0) return;
-    const pane = scrollContainerOf(el);
-    if (pane) pane.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
-    else window.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+    lastFallback.current = isMapFallback(target, resolved);
+    scrollHighlightIntoView(target, resolved);
   }, [step, targetIdentity, hide, mapViewRef, viewShownRef]);
 
   // Live highlight geometry synced at rAF cadence + resize/scroll.
   useEffect(() => {
     if (hide || target.kind === 'none') {
       lastJson.current = '';
+      lastFallback.current = false;
       setHighlight(NONE);
       if (lastOffFov.current) {
         lastOffFov.current = false;
@@ -295,7 +311,12 @@ export function TutorialOverlay({
         targetWorld: tw(),
         lastImpactWorld: lw(),
       });
-      const bounds = visibleBoundsOf(targetElement(t));
+      const fallbackActive = isMapFallback(t, raw);
+      if (fallbackActive !== lastFallback.current) {
+        lastFallback.current = fallbackActive;
+        scrollHighlightIntoView(t, raw);
+      }
+      const bounds = visibleBoundsOf(resolvedElement(t, raw));
       const next = bounds ? clipHighlight(raw, bounds) : NONE;
       const json = JSON.stringify(next);
       if (json !== lastJson.current) {
