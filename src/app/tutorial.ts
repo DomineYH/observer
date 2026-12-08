@@ -60,6 +60,10 @@ const mission = (s: ReadonlySimState) => s.missions.at(-1);
 const amcReady = (s: ReadonlySimState) => s.radio.stage === 'ready' && mission(s)?.description?.control === 'amc';
 /** 임무끝 taken since the last mission was opened (호출 or 전이). */
 const eomSent = (log: readonly RecordedInput[]) => log.findLastIndex((i) => i.a === 'eom') > log.findLastIndex((i) => i.a === 'call' || i.a === 'shift');
+/** Actual clear (every combat unit neutralized/destroyed, none overran, observer alive), matching sim/record.ts. */
+const cleared = (s: ReadonlySimState) => s.clearTick >= 0 && !s.observerLost;
+/** Clear-driven 8 s end countdown running (excludes overrun countdowns where clearTick stays -1). */
+const clearing = (s: ReadonlySimState) => cleared(s) && s.endAt >= 0;
 
 const RULES: Record<StepId, StepRule> = {
   'pick-op': { done: ({ s }) => s.picked || s.phase !== 'prep' },
@@ -100,17 +104,17 @@ const RULES: Record<StepId, StepRule> = {
     },
   },
   'send-eom': {
-    // 우회 5: a 임무끝 with the enemy still up ends nothing; the step waits for every combat unit down.
-    done: ({ s, log }) => s.endAt >= 0 && eomSent(log),
+    // 우회 5: a 임무끝 with the enemy still up ends nothing; the step waits for an actual clear.
+    done: ({ s, log }) => clearing(s) && eomSent(log),
     guide: ({ s }) => {
       if (amcReady(s)) return FIRE_BUTTON;
       if (s.radio.stage === 'ready' || s.radio.stage === 'flight') return { target: NONE, note: HINTS.ffeFlight };
       if (s.radio.stage === 'wait') return { target: NONE, note: HINTS.waitFdc };
-      if (s.radio.stage === 'effect' && s.endAt >= 0) return { note: HINTS.paused };
-      return s.endAt >= 0 ? {} : { note: HINTS.alive };
+      if (s.radio.stage === 'effect' && clearing(s)) return { note: HINTS.paused };
+      return clearing(s) ? {} : { note: HINTS.alive };
     },
   },
-  'review-debrief': { done: ({ s, ui }) => s.phase === 'ended' && ui.debriefOpen },
+  'review-debrief': { done: ({ s, ui }) => s.phase === 'ended' && cleared(s) && ui.debriefOpen },
 };
 
 export const createTutorialProgress = (): TutorialProgress => ({ step: 'pick-op', status: 'active', autoPausedForEom: false });
@@ -130,13 +134,13 @@ export function advanceTutorial(
     if (i === last) status = 'complete';
     else i++;
   }
-  if (status === 'active' && state.phase === 'ended' && i < last) status = 'incomplete';
+  if (status === 'active' && state.phase === 'ended' && (i < last || !cleared(state))) status = 'incomplete';
 
   const def = TUTORIAL_STEPS[i]!;
   const guide = status === 'incomplete' ? { target: NONE, note: HINTS.incomplete } : (RULES[def.id].guide?.(seen) ?? {});
   const target = guide.target ?? def.target;
   const tab = ui.narrow && def.requiredTab !== ui.tab && (target.kind === 'dom' || target.kind === 'map-point') ? def.requiredTab : undefined;
-  const pausing = status === 'active' && def.id === 'send-eom' && state.radio.stage === 'effect' && state.endAt >= 0;
+  const pausing = status === 'active' && def.id === 'send-eom' && state.radio.stage === 'effect' && clearing(state);
   return {
     progress: { step: def.id, status, autoPausedForEom: pausing },
     view: {
