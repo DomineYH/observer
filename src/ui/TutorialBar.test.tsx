@@ -155,16 +155,17 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
   test('스크린 리더용 polite live region으로 현재 단계·지시 문구를 알리고 잦은 시야각 밖 조준 갱신은 제외한다', () => {
     const extractLive = (html: string) => {
       const m = html.match(/<[^>]*aria-live="polite"[^>]*>([\s\S]*?)<\/[a-z]+>/);
-      return m ? m[1]!.replace(/<[^>]*>/g, '').trim() : null;
+      return m ? m[1]!.replace(/<[^>]*>/g, '').replaceAll('&#x27;', "'").trim() : null;
     };
 
+    const step5Inst = "입력기에서 경고명령 '조정'을 확인하고 '송신'을 누르세요.";
     const step5 = renderToStaticMarkup(
       <TutorialBar
         view={makeView({
           stepIndex: 4,
           section: 3,
           title: '사격요구(경고명령)',
-          instruction: "입력기에서 경고명령 '조정'을 확인하고 '송신'을 누르세요.",
+          instruction: step5Inst,
           note: TUTORIAL_HINTS.waitFdc,
           hiddenTabNote: TAB_NOTES.input,
         })}
@@ -178,13 +179,42 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     expect(step5Live).not.toBeNull();
     expect(step5Live).toContain('튜토리얼 5/10');
     expect(step5Live).toContain('사격요구(경고명령)');
-    expect(step5Live).toContain('경고명령');
+    expect(step5Live).toContain(step5Inst);
     expect(step5Live).toContain(TUTORIAL_HINTS.waitFdc);
-    expect(step5Live).toContain('입력');
+    expect(step5Live).toContain(TAB_NOTES.input);
+
+    // Same step number & title with a changed instruction (e.g. recovery stage within step 9) must update live text with the new action.
+    const eomInst = "사상 결과를 확인하고 '임무끝'으로 '송신'을 누르세요.";
+    const locInst = "레이저로 채워진 방안좌표를 확인하고 '송신'을 누르세요.";
+    const step9Before = extractLive(
+      renderToStaticMarkup(
+        <TutorialBar
+          view={makeView({ stepIndex: 8, section: 3, title: '효과 관측과 임무끝', instruction: eomInst })}
+          onRestart={() => {}}
+          onExit={() => {}}
+        />,
+      ),
+    );
+    const step9After = extractLive(
+      renderToStaticMarkup(
+        <TutorialBar
+          view={makeView({ stepIndex: 8, section: 3, title: '효과 관측과 임무끝', instruction: locInst })}
+          onRestart={() => {}}
+          onExit={() => {}}
+        />,
+      ),
+    );
+    expect(step9Before).toContain('튜토리얼 9/10');
+    expect(step9Before).toContain(eomInst);
+    expect(step9After).toContain('튜토리얼 9/10');
+    expect(step9After).toContain(locInst);
+    expect(step9After).not.toBe(step9Before);
+    expect(step9After).not.toContain(eomInst);
 
     // Frequent visual aiming updates (outOfView toggling) must stay out of the polite live region.
+    const step3Inst = '쌍안경을 켜고 강조된 적 보병을 눌러 표적으로 식별하세요.';
     const step3View = {
-      ...makeView({ stepIndex: 2, section: 2, title: '표적 식별', instruction: '쌍안경을 켜고 강조된 적 보병을 눌러 표적으로 식별하세요.' }),
+      ...makeView({ stepIndex: 2, section: 2, title: '표적 식별', instruction: step3Inst }),
       target: { kind: 'view-point' as const, at: 'target' as const },
     };
     const inViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} outOfView={false} onRestart={() => {}} onExit={() => {}} />);
@@ -192,7 +222,7 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     expect(offViewHtml).toContain(TUTORIAL_HINTS.outOfView);
     const inViewLive = extractLive(inViewHtml);
     const offViewLive = extractLive(offViewHtml);
-    expect(inViewLive).not.toBeNull();
+    expect(inViewLive).toContain(step3Inst);
     expect(offViewLive).toBe(inViewLive);
     expect(offViewLive).not.toContain(TUTORIAL_HINTS.outOfView);
   });
