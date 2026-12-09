@@ -10,6 +10,7 @@ import type { SubmitReply } from '@adapters/index';
 import expected from '@adapters/realTerrain/mungyeong/expected.json';
 import type { SubmitDeps } from '@server/submitRun';
 import { goldenFiles, readGolden } from '../golden/golden';
+import { GOLDEN_VERDICTS } from './goldenVerdicts';
 import { memoryStore } from './memoryStore';
 import { CALLSIGN, TOKEN, USER, requestOf, submissionOfGolden, terrainOf } from './runs';
 
@@ -149,21 +150,6 @@ test('문경 지형: the land read through the bundle has its expected id, 판 a
   const land = (await fn.terrainOf(readGolden('6-real-play.json').replay))!;
   expect([land.id, land.version, terrainHash(land)]).toEqual([expected.id, expected.version, expected.hash]);
 });
-
-// [unverifiedWhy, dailyOk] at T (OQ-1): the three ended games are verified, the seven stopped at 임무끝 are replay; only
-// golden 4 is that day's game.
-const GOLDEN_VERDICTS: Record<string, [string | null, boolean]> = {
-  '0-empty.json': ['replay', false],
-  '1-grid-eom.json': ['replay', false],
-  '2-polar-move.json': ['replay', false],
-  '3-time-limit.json': [null, false],
-  '4-desktop-play.json': [null, true],
-  '5-real-laser-move.json': ['replay', false],
-  '6-real-play.json': [null, false],
-  '7-apc-grid-eom.json': ['replay', false],
-  '8-combat.json': ['replay', false],
-  'guns-k9.json': ['replay', false],
-};
 
 test('골든 10종을 묶음에 내면 잰 판정 그대로: 3 verified, 7 replay', () => {
   expect(goldenFiles()).toEqual(Object.keys(GOLDEN_VERDICTS));
