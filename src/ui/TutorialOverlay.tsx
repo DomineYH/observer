@@ -14,6 +14,7 @@ import {
   type HighlightAnchor,
   type HighlightGeometry,
   type ScreenRect,
+  type TargetWorld,
   type ViewShown,
 } from './tutorialOverlay';
 
@@ -229,7 +230,7 @@ export interface TutorialOverlayProps {
   hide: boolean;
   terrain: TerrainData;
   plannedOp: Point;
-  targetWorld: () => Point | null;
+  targetWorld: () => TargetWorld | null;
   lastImpactWorld: () => Point | null;
   mapViewRef: { current: MapView };
   viewShownRef: { current: ViewShown | null };

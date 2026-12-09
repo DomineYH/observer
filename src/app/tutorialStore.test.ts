@@ -282,9 +282,12 @@ describe('튜토리얼 부팅·인페이지 다시 하기·자동 일시정지 �
 
     tut.setTab('map', reset1!.game.sim.state, reset1!.game.session.log, false);
     expect(tut.view).toMatchObject({ step: 'pick-op', target: { kind: 'map-point', at: 'planned-op' } });
+    // Before 작전 개시 nobody is seen: the ring falls back to the platoon's centre (seen members: tutorialController.test.ts).
+    expect(reset1!.game.sim.state.platoons[0]!.members.some((m) => m.vis)).toBe(false);
     expect(tut.targetWorld(reset1!.game.sim.state)).toEqual({
       x: reset1!.game.sim.state.platoons[0]!.x,
       y: reset1!.game.sim.state.platoons[0]!.y,
+      seen: false,
     });
     expect(tut.lastImpactWorld(reset1!.game.sim.state)).toBeNull();
 
