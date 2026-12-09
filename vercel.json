@@ -1,0 +1,10 @@
+{
+  "buildCommand": "npm run build && npm run build:server",
+  "regions": ["icn1"],
+  "functions": {
+    "api/submit-run.js": {
+      "maxDuration": 60,
+      "includeFiles": "src/adapters/realTerrain/mungyeong/terrain.bin"
+    }
+  }
+}
