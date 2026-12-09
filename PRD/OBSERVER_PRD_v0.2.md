@@ -416,10 +416,10 @@ FDC : 갈매기, 여기는 기러기, 위험근접, 수정량 100 이하로 재�
 
 ### 10.1 로그인 흐름
 
-1. 첫 접속 때 `supabase.auth.signInAnonymously()`로 익명 사용자를 만듭니다. 익명 사용자는 `authenticated` 역할을 쓰고, JWT에 `is_anonymous = true`가 들어갑니다.
-2. 호출부호를 입력받아 `profiles`에 넣습니다. 규칙: 한글·영문·숫자 2–8자, 공백·기호 불가, 전역 유일. 상급·포대 호출부호(기러기 등)와 운영자 계열 이름은 예약어로 막고, 욕설 필터를 둡니다.
+1. 호출부호를 처음 정할 때 `supabase.auth.signInAnonymously()`로 익명 사용자를 만듭니다(M6: 첫 접속 때가 아님. 호출부호가 없으면 서버에 아무것도 만들지 않고 판도 보내지 않습니다, [계정: 익명 로그인과 호출부호](https://github.com/DomineYH/observer/issues/251#issuecomment-7539961795)). 익명 사용자는 `authenticated` 역할을 쓰고, JWT에 `is_anonymous = true`가 들어갑니다.
+2. 호출부호를 입력받아 `profiles`에 넣습니다. 규칙: 한글·영문·숫자 2–8자, 공백·기호 불가, 전역 유일. 상급·포대 호출부호(기러기 등), 자리 표시 이름 `갈매기`, 운영자 계열 이름은 예약어로 막습니다. 형식·예약어·유일은 DB가 최종 판정하고 브라우저는 같은 규칙으로 먼저 거릅니다. 욕설 필터는 M6에 두지 않고 공개 전환의 선행 조건으로 미룹니다.
 3. 세션은 브라우저에 남으므로 같은 브라우저에서는 다시 묻지 않습니다. 호출부호는 작전 준비 전까지만 바꿀 수 있습니다.
-4. 남용 방지: 익명 로그인에 Cloudflare Turnstile(CAPTCHA)을 붙이고 IP별 익명 로그인 속도 제한을 둡니다. Supabase 문서도 익명 로그인에는 CAPTCHA를 강하게 권합니다.
+4. 남용 방지: Supabase의 IP별 익명 로그인 속도 제한을 씁니다. Cloudflare Turnstile(CAPTCHA)은 Supabase 문서가 강하게 권하지만 M6(소유자만 쓰는 비공개 배포)에는 붙이지 않고 공개 전환의 선행 조건으로 미룹니다.
 
 **주의 — 호출부호를 잃을 수 있음.** 익명 사용자는 로그아웃하거나 브라우저 데이터를 지우거나 다른 기기를 쓰면 같은 계정으로 돌아올 수 없습니다. 그러면 그 호출부호와 기록도 되찾지 못합니다. 대응안은 11.2와 10.6의 결정 항목으로 둡니다: 복구 코드 발급, 나중에 `linkIdentity`로 이메일·소셜 계정을 붙여 영구 사용자로 바꾸기, 일정 기간 접속이 없으면 호출부호를 풀어 주기.
 
@@ -427,7 +427,7 @@ FDC : 갈매기, 여기는 기러기, 위험근접, 수정량 100 이하로 재�
 
 | 항목 | 필드 | 정의 | 쓰임 |
 | --- | --- | --- | --- |
-| 시드 | seed, seed_kind | 일일(`daily`) 또는 사용자 지정(`custom`). 본 제품에서는 일일 시드를 서버가 발급 | 랭킹 자격(일일만), 재생 검증 |
+| 시드 | seed, seed_kind | 일일(`daily`) 또는 연습(`practice`). 일일 시드는 날짜에서 나오고, 일일 판인지는 서버가 제출을 받을 때 정함(일일 판정, ADR 0024) | 랭킹 자격(일일만), 재생 검증 |
 | 적 섬멸 시간 | clear_time_s | 작전 개시부터 정찰조를 뺀 모든 전투부대가 격멸·제압될 때까지의 모의 시간(배속과 무관). 관측반이 살아 있고 진지 돌파가 없어야 인정 | 섬멸 시간 랭킹 (짧을수록 위) |
 | 사용 포탄 | rounds_total | 조정탄과 효력사를 합친 모든 발수 | 사용 탄 랭킹 (적을수록 위, 섬멸한 판만) |
 | 초탄 오차 평균 | first_round_err_avg_m | 사격 임무별 첫 탄착과 표적 사이 거리의 평균. 위치 판단 실력을 나타냄 | 정확도 랭킹 (작을수록 위) |
@@ -441,80 +441,40 @@ FDC : 갈매기, 여기는 기러기, 위험근접, 수정량 100 이하로 재�
 | 시나리오·포 | (재생 자료 머리의 scenario, guns) | 그 판의 시나리오와 포 프로파일의 식별자·버전. 판 기록의 항목이 아니며 기록 보관소가 재생 자료 머리에서 읽음 | 보드 구분(시나리오), "내 기록" 표시 |
 | 재생 자료 | sim_step_ms, ticks, inputs[], events_digest[] | 스텝 길이, 총 틱, 틱 번호가 붙은 입력 전체, 임무 요약(표적번호·수정열·초탄/방향 오차·보고) | 서버 재생 검증 |
 
-**랭킹 규칙:** 일일 시드를 표준 모드나 실전 모드로 끝낸 기록만 집계합니다. 보드는 모드(표준·실전)와 시나리오마다 따로이고 실전 기록은 표준 보드에 오르지 않습니다. 점수 규칙은 모드와 포에 따라 바뀌지 않습니다. 작전 중 훈련 모드를 한 번이라도 켜면 그 판은 훈련 기록이 되어 저장만 되고 랭킹에서 빠집니다. 사용자 지정 시드 기록은 연습(`practice`)으로 저장만 됩니다. 호출부호당 보드마다 최고 기록 1개만 보입니다. 동점이면 먼저 낸 기록이 위입니다. **[데모]** 종합·섬멸 시간·사용 탄·정확도 네 보드와 "내 기록" 목록이 있습니다. 본 제품(M3)의 랭킹 창은 모드와 시나리오를 고른 뒤 네 보드를 보입니다.
+**랭킹 규칙:** 일일 시드를 표준 모드나 실전 모드로 끝낸 기록만 집계합니다. 보드는 모드(표준·실전)와 시나리오마다 따로이고 실전 기록은 표준 보드에 오르지 않습니다. 점수 규칙은 모드와 포에 따라 바뀌지 않습니다. 작전 중 훈련 모드를 한 번이라도 켜면 그 판은 훈련 기록이 되어 저장만 되고 랭킹에서 빠집니다. 사용자 지정 시드 기록은 연습(`practice`)으로 저장만 됩니다. 보드마다 사람마다 최고 기록 1개만 보이고 이름은 그 사람의 지금 호출부호입니다. 동점이면 서버가 먼저 받은 기록이 위입니다. 한 보드는 20줄까지입니다. M6부터 랭킹 자격에는 일일 판정 통과와 검증된 기록이 더해지고, 보드는 일일 보드와 전체 기간 보드로 봅니다([기록의 표와 보드의 꼴](https://github.com/DomineYH/observer/issues/252#issuecomment-7540025670)). **[데모]** 종합·섬멸 시간·사용 탄·정확도 네 보드와 "내 기록" 목록이 있습니다. 본 제품(M3)의 랭킹 창은 모드와 시나리오를 고른 뒤 네 보드를 보입니다. M6부터 랭킹 창은 일일 보드로 열리고 전체 기간 보드와 오갑니다([화면의 변화: 보드·제출 상태·못 보낸 판](https://github.com/DomineYH/observer/issues/262#issuecomment-7540735076)).
 
 ### 10.3 데이터 구조
 
-```sql
-create table profiles (
-  id uuid primary key references auth.users on delete cascade,
-  callsign text not null unique check (callsign ~ '^[가-힣A-Za-z0-9]{2,8}$'),
-  created_at timestamptz not null default now()
-);
+M6 결정([기록의 표와 보드의 꼴](https://github.com/DomineYH/observer/issues/252#issuecomment-7540025670)). v0.2 초안(판 기록을 푼 23개 열, 기록 당시 호출부호 열, `runs` 공개 읽기, 랭킹 뷰)을 대신합니다.
 
-create table runs (
-  id bigint generated always as identity primary key,
-  user_id uuid not null references profiles(id) on delete cascade,
-  callsign text not null,            -- 기록 당시 호출부호
-  scenario text not null, seed bigint not null, seed_kind text not null check (seed_kind in ('daily','custom')),
-  mode text not null check (mode in ('training','standard','practice')),
-  weather text, client_version text, sim_step_ms int, ticks int,
-  cleared boolean not null, clear_time_s int, duration_s int,
-  rounds_total int, missions int, adjust_rounds int,
-  first_round_err_avg_m int, dir_err_avg_mil int, bda_accuracy_pct int, rounds_per_unit numeric,
-  units_neutralized int, units_total int, early_defeats int,
-  friendly_hits int, friendly_losses int, danger_close_missed int, observer_lost boolean, op_moves int,
-  score int,
-  inputs jsonb,                              -- 틱 번호가 붙은 입력 기록(재생 검증용)
-  verified boolean not null default false,   -- 서버 검사 통과 여부
-  created_at timestamptz not null default now()
-);
-
--- 예: 섬멸 시간 보드 (호출부호당 최고 기록, 일일 시드·표준 모드만)
-create view leaderboard_time as
-select * from (
-  select distinct on (r.user_id) r.*, p.callsign as current_callsign
-  from runs r join profiles p on p.id = r.user_id
-  where r.mode = 'standard' and r.seed_kind = 'daily' and r.cleared and r.verified
-  order by r.user_id, r.clear_time_s, r.created_at
-) t order by clear_time_s, created_at limit 100;
-
-alter table profiles enable row level security;
-create policy "프로필 공개 읽기" on profiles for select using (true);
-create policy "본인 프로필 생성" on profiles for insert to authenticated
-  with check (id = auth.uid());
-
-alter table runs enable row level security;
-create policy "기록 공개 읽기" on runs for select using (true);
--- runs에는 클라이언트 insert 정책이 없음: 기록은 Vercel 함수(secret 키)만 씀
--- 전체 스키마(본인 호출부호 변경 정책, 예약어 검사, 랭킹 뷰 4개)는 supabase/migrations/0001_init.sql
-```
-
-M3 결정: `mode`에 `combat`(실전)이 더해지고, `scenario`와 포의 열은 서버가 재생 자료 머리에서 채우며, 랭킹 뷰는 모드와 시나리오마다 따로입니다. 표와 뷰의 최종 꼴은 M6가 정합니다.
+- 표는 `profiles`와 `runs` 둘입니다. `profiles`는 사용자 아이디와 호출부호이고, 호출부호의 형식, 예약어, 대소문자를 가리지 않는 유일을 DB가 지킵니다.
+- `runs`는 판 기록·임무 요약·재생 자료를 JSON 그대로 담고, 서버가 정한 값(`verified`, `daily_ok`, `unverified_why`, 받은 시각 `created_at`)과 보드가 거르고 줄 세우는 값의 생성 열을 둡니다. 생성 열 `ranked`가 랭킹 자격의 유일한 정의입니다. 섬멸 시간은 틱(`clear_tick`)입니다. 호출부호 열과 버전 열은 없습니다.
+- `runs`는 본인만 읽고, 쓰기는 제출 함수(secret 키)만 합니다. 보드는 `security definer` 함수 `board_rows` 하나가 보드 열만 냅니다(ADR 0027).
+- SQL 초안은 위 결정에 있고, 최종 꼴은 저장소의 `supabase/migrations/`입니다. 호출부호가 없는 익명 사용자는 `pg_cron`이 정리합니다.
 
 ### 10.4 기록 제출과 부정 방지
 
 - 판이 끝나면 클라이언트가 Vercel 함수 `/api/submit-run`에 기록 한 줄, 임무별 요약, 입력 기록을 보냅니다. 함수는 사용자 토큰을 Supabase에 물어 사용자를 확인하고, 호출부호는 `profiles`에서 직접 가져와 secret 키로 `runs`에 씁니다. 클라이언트가 `runs`에 직접 쓰는 길은 없습니다.
-- **시드 검증:** 일일 시드는 서버가 그날의 값을 알고 있으므로, 제출된 `seed`가 그날(KST) 값과 다르면 `custom`으로 강등합니다.
-- **하한 검사(MVP):** 형식·범위가 틀리면 저장하지 않고 거부합니다. 형식은 맞지만 시나리오 부대 수 불일치, 임무별 탄·수정 합계나 초탄 오차 평균 불일치, 적 출현 시각으로 본 하한(300초)보다 빠른 섬멸, 사격 없는 섬멸, 관측반 손실인데 섬멸인 기록은 저장하되 `verified = false`로 랭킹에서 뺍니다. 사용자당 분당 3건까지만 받습니다.
-- **재생 검증(M6):** 재생 자료 머리의 식별자와 버전(시나리오, 포 프로파일, 지형, 실전 판이면 실전 자료 판)으로 서버가 가진 자료를 찾고, 시드로 적 배치를 다시 만들어, 입력 기록을 서버의 같은 시뮬레이션 코드(순수 TypeScript, DOM 없음)에 틱 순서대로 넣어 재생합니다. 모르는 버전의 기록, 무시되는 입력이 하나라도 있는 기록은 재생 검증을 통과하지 못합니다. 일일 판은 그날의 시드, 그 날짜의 일일 시나리오, 기본 포여야 하고, 시나리오와 포의 짝은 판 전 사거리 검사를 통과해야 합니다. 결과(점수·탄·섬멸 시간)가 맞으면 `verified = true`. 데모가 이미 고정 스텝·난수 스트림·입력 기록·상태 가드를 갖추고 있어, M1에서 모듈 분할만 하면 같은 코드를 서버에서 돌릴 수 있습니다.
-- 점수는 아직 클라이언트가 계산하므로, 재생 검증 전까지 종합(점수) 랭킹은 조작에 약합니다. 섬멸 시간·사용 탄·정확도는 일관성 검사를 한 층 더 거칩니다. **[데모]** 단일 파일 데모는 서버 없이 오프라인으로 돌고, 배포본은 같은 게임 코드에 네트워크 계층만 붙입니다.
+- **일일 판정:** 서버는 제출을 받은 순간의 KST 날짜로 그 판이 그날(또는 03:00 전이면 어제)의 일일 시드·일일 시나리오·기본 포·기상인지 봅니다. 떨어진 판은 거부하지 않고 저장하되 랭킹 자격이 없습니다. 재생 자료는 고치지 않습니다([일일 시드의 서버 판정](https://github.com/DomineYH/observer/issues/255#issuecomment-7539305683), ADR 0024).
+- **재생 검증(M6):** 함수는 받은 판을 요청 안에서 서버의 같은 시뮬레이션 코드로 끝까지 재생합니다(ADR 0025). 정직한 클라이언트가 만들 수 없는 제출만 거부하고(토큰이나 호출부호 없음, 2 MB 초과, 사용자당 60초에 3건 초과, 형식 오류), 나머지는 모두 저장합니다. 모르는 버전, 열 수 없는 판, 무시된 입력이나 끝나지 않은 판, 제출된 판 기록과 재생 결과가 23개 항목 가운데 하나라도 다른 판은 `verified = false`와 그 이유로 저장되어 보드에 오르지 않습니다. 판 기록은 언제나 제출된 값입니다. 검사의 순서와 응답 코드는 [재생 검증의 규칙](https://github.com/DomineYH/observer/issues/253#issuecomment-7540086751)의 표에 있습니다(ADR 0026).
+- **[데모]** 단일 파일 데모는 서버 없이 오프라인으로 돌고, 배포본은 같은 게임 코드에 네트워크 계층만 붙입니다.
 
 ### 10.5 배포 구성 (Vercel)
 
-화면과 기록 검사 코드를 저장소 하나, 배포 하나로 묶습니다. 클라이언트 버전과 검사 규칙이 항상 같이 올라가기 때문입니다. 검사 코드(`api/_lib/validate.js`)는 프레임워크에 묶이지 않아, 나중에 Supabase Edge Function으로 옮겨도 그대로 씁니다.
+화면과 기록 검사 코드를 저장소 하나, 배포 하나로 묶습니다. 클라이언트 버전과 검사 규칙이 항상 같이 올라가기 때문입니다. 재생 검증은 Vercel Node 함수에서 요청 안에 끝내고, Supabase Edge Function은 CPU 한도 때문에 쓰지 않습니다(ADR 0025, [호스팅 구성 확정](https://github.com/DomineYH/observer/issues/250#issuecomment-7539910731)).
 
 | 구성 | 위치 | 역할 |
 | --- | --- | --- |
 | 화면 | Vercel 정적 호스팅 (Vite 빌드) | 게임, 익명 로그인, 호출부호 등록, 랭킹 조회 |
-| 기록 제출 | Vercel 함수 `/api/submit-run` | 사용자 확인, 시드·기록 검사, 제출 횟수 제한, `runs` 저장, (M6) 재생 검증 |
-| 일일 시드·기상 | Vercel 함수 `/api/daily` | 그날의 시드, 그 전장의 일일 시나리오 식별자, 고정 기상을 돌려줌(캐시) |
-| 데이터·인증 | Supabase (서울 리전 권장) | 익명 인증, `profiles`·`runs`, 랭킹 뷰 |
-| 봇 방지 | Cloudflare Turnstile → Supabase CAPTCHA | 익명 로그인 남용 차단 |
+| 기록 제출 | Vercel 함수 `/api/submit-run`(Node 24.x, 서울 `icn1`) | 사용자 확인, 시드·기록 검사, 제출 횟수 제한, `runs` 저장, (M6) 재생 검증 |
+| 데이터·인증 | Supabase (서울 `ap-northeast-2`) | 익명 인증, `profiles`·`runs`, 보드 함수 |
+| 봇 방지 | Cloudflare Turnstile → Supabase CAPTCHA | 익명 로그인 남용 차단(공개 전환 때. M6에는 없음) |
 
-**키 관리.** 브라우저에는 `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`만 들어갑니다. 이 값들은 빌드 때 번들에 박히므로 바꾸면 재배포해야 합니다. `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`는 서버 전용이며 Vercel 함수만 읽습니다. Supabase는 기존 `anon`·`service_role` 키를 폐기할 예정이므로 처음부터 publishable·secret 키를 씁니다.
+**키 관리.** 브라우저에는 `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`(Turnstile을 켤 때만)만 들어갑니다. 이 값들은 빌드 때 번들에 박히므로 바꾸면 재배포해야 합니다. `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`는 서버 전용이며 Vercel 함수만 읽습니다. Supabase는 기존 `anon`·`service_role` 키를 폐기할 예정이므로 처음부터 publishable·secret 키를 씁니다.
 
-**오프라인 대체.** 환경 변수가 없거나 서버 오류가 나면 게임은 멈추지 않습니다. 목업 랭킹과 브라우저 저장으로 돌아갑니다. 서버에서 온 문자열(오류 메시지·호출부호)은 화면에 넣기 전에 이스케이프합니다. **[데모]**
+**오프라인 대체.** 환경 변수(`VITE_SUPABASE_*` 둘)가 없으면 mock 계정·기록 보관소로 돕니다. 서버 오류가 나도 게임은 멈추지 않고, 그 판은 이 브라우저에 못 보낸 판으로 남습니다([이음매: 실제 계정·기록 보관소와 mock 전환](https://github.com/DomineYH/observer/issues/256#issuecomment-7540225418)). 서버에서 온 문자열(오류 메시지·호출부호)은 화면에 넣기 전에 이스케이프합니다. **[데모]**
+
+**배포 절차.** 프로젝트 만들기, 변수, 비공개 보호, 배포 뒤 확인, 되돌리기, 운영은 `docs/deploy.md`에 둡니다([배포 절차와 사람 슬라이스](https://github.com/DomineYH/observer/issues/258#issuecomment-7540288045)).
 
 **[데모]** 배포용 프로젝트를 만들고 아래 세 가지를 검증했습니다. 실제 Supabase·Vercel에는 아직 배포하지 않았습니다.
 
