@@ -58,3 +58,27 @@ revoke delete, truncate on public.profiles from anon, authenticated;
 alter table public.runs enable row level security;
 create policy runs_read_own on public.runs for select to authenticated using ((select auth.uid()) = user_id);
 revoke insert, update, delete, truncate on public.runs from anon, authenticated;
+
+-- 보드 (#252 §3): one person's best eligible run per board, best first, top 20; with p_day (a seed date, YYYYMMDD) the
+-- 일일 보드. Only the nine board columns leave: runs stay owner-read. Same rule as the mock's BOARDS (BOARD_CASES).
+create function public.board_rows(p_mode text, p_scenario text, p_board text, p_day bigint default null)
+returns table (callsign text, created_at timestamptz, score int, cleared boolean, clear_tick int,
+               rounds_total int, first_error_avg int, report_accuracy_pct int, missions int)
+language sql stable security definer set search_path = '' as $$
+  with eligible as (
+    select r.*, case p_board when 'total' then -r.score when 'time' then r.clear_tick
+                             when 'rounds' then r.rounds_total when 'accuracy' then r.first_error_avg end as k
+    from public.runs r
+    where r.ranked and r.mode = p_mode and r.scenario = p_scenario and (p_day is null or r.seed = p_day)
+      and case p_board when 'total' then true when 'time' then r.cleared when 'rounds' then r.cleared
+                       when 'accuracy' then r.first_error_avg is not null and r.missions_fired > 0 else false end
+  ), best as (
+    select distinct on (e.user_id) e.* from eligible e order by e.user_id, e.k, e.created_at, e.id
+  )
+  select p.callsign, b.created_at, b.score, b.cleared, b.clear_tick, b.rounds_total, b.first_error_avg,
+         (b.record->>'reportAccuracyPct')::int, b.missions_fired
+  from best b join public.profiles p on p.id = b.user_id
+  order by b.k, b.created_at, b.id limit 20
+$$;
+revoke execute on function public.board_rows from public;
+grant execute on function public.board_rows to anon, authenticated;
