@@ -4,11 +4,11 @@ import { createClient } from '@supabase/supabase-js';
 import type { Board, RankedMode } from '../index';
 
 export interface Remote {
-  /** The local session's user; no request. */
+  /** The local session's user; may wait for the session's start or refresh. Throws when the session could not be read. */
   userId(): Promise<string | null>;
   /** Anonymous sign-in: the new user's id. Throws when it cannot. */
   signIn(): Promise<string>;
-  /** The session's access token, for POST /api/submit-run. */
+  /** The session's access token, for POST /api/submit-run; null only when there is no session. Throws like userId. */
   token(): Promise<string | null>;
   /** The user's own profiles.callsign; null when there is no row. Throws on failure. */
   callsign(userId: string): Promise<unknown>;
@@ -25,7 +25,11 @@ const CHECK = '23514';
 
 export function supabaseRemote(url: string, key: string): Remote {
   const client = createClient(url, key);
-  const session = async () => (await client.auth.getSession()).data.session;
+  const session = async () => {
+    const { data, error } = await client.auth.getSession(); // a failed refresh is session null with an error
+    if (error) throw error;
+    return data.session;
+  };
   return {
     userId: async () => (await session())?.user.id ?? null,
     async signIn() {

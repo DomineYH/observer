@@ -44,9 +44,11 @@ export function supabaseAccount(remote: Remote, storage: Pick<Storage, 'getItem'
   return {
     async callsign() {
       try {
-        const user = await remote.userId();
-        if (!user) return null;
-        const c = await within(READ_MS, () => remote.callsign(user));
+        // The limit covers the session's start and refresh too: the game does not start before this answers (#251 §6).
+        const c = await within(READ_MS, async () => {
+          const user = await remote.userId();
+          return user ? remote.callsign(user) : null;
+        });
         if (!valid(c)) return null;
         save(c);
         return c;
