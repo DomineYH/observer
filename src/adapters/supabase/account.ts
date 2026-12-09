@@ -44,9 +44,11 @@ export function supabaseAccount(remote: Remote, storage: Pick<Storage, 'getItem'
   return {
     async callsign() {
       try {
-        const user = await remote.userId();
-        if (!user) return null;
-        const c = await within(READ_MS, () => remote.callsign(user));
+        // The limit covers the session's start and refresh too: the game does not start before this answers (#251 §6).
+        const c = await within(READ_MS, async () => {
+          const user = await remote.userId();
+          return user ? remote.callsign(user) : null;
+        });
         if (!valid(c)) return null;
         save(c);
         return c;
@@ -59,11 +61,26 @@ export function supabaseAccount(remote: Remote, storage: Pick<Storage, 'getItem'
       const fault = callsignFault(callsign);
       if (fault) return { ok: false, reason: fault };
       let answer: Awaited<ReturnType<Remote['setCallsign']>>;
+      let sent = undefined as { user: string; signal: AbortSignal } | undefined; // the write, once it has gone out
       try {
         // The sign-in is the claim's (#251 §1): no user is made before someone names themselves.
-        answer = await within(CLAIM_MS, async () => remote.setCallsign((await remote.userId()) ?? (await remote.signIn()), callsign));
+        answer = await within(CLAIM_MS, async (signal) => {
+          // Each step starts only while the claim is unanswered: after unavailable no user is made and the callsign stays (#251 §7).
+          let user = await remote.userId();
+          signal.throwIfAborted();
+          user ??= await remote.signIn();
+          signal.throwIfAborted();
+          sent = { user, signal };
+          return remote.setCallsign(user, callsign, signal);
+        });
       } catch {
-        return { ok: false, reason: 'unavailable' };
+        // The limit passed with the write out: it may have landed without its reply, so the profile says which.
+        // ponytail: a failed or late read here answers unavailable though the write may have landed; this page keeps the old
+        // name until the next startup's callsign() reads the profile. Re-read on the page if players see a stale name.
+        const write = sent;
+        const landed = write?.signal.aborted && (await within(READ_MS, () => remote.callsign(write.user)).catch(() => null)) === callsign;
+        if (!landed) return { ok: false, reason: 'unavailable' };
+        answer = 'ok';
       }
       if (answer === 'taken') return { ok: false, reason: 'taken' };
       if (answer === 'refused') return { ok: false, reason: 'format' }; // the browser's rules and the table's disagree

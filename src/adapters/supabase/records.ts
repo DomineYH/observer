@@ -1,8 +1,8 @@
 // The real 기록 보관소 (#256 §6, §7): submits to POST /api/submit-run, reads boards and 내 기록 from Supabase, and keeps
 // what it could not send in this browser. It takes every failure in itself: a game never stops on the server.
 import { callsignFault } from '../callsign';
-import { headerOf, type RecordArchive, type StoredRun, type SubmitReply } from '../index';
-import type { browserRuns } from '../mock/records';
+import { headerOf, type RecordArchive, type StoredRun, type Submission, type SubmitReply } from '../index';
+import type { browserRuns, LocalRun } from '../mock/records';
 import { flag, isMission, isObject, isRankRecord, isRecord, isWhy } from '../runFormat';
 import { within } from './account';
 import type { Remote } from './remote';
@@ -37,6 +37,10 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
     callsign: r.callsign, record: r.record, missions: r.missions, replay: r.replay, createdAt: r.createdAt,
     ranked: r.ranked, dailyOk: r.dailyOk, unverifiedWhy: r.unverifiedWhy, sent: 'yes',
   });
+  /** Each submission's one row in this browser, by the row's id: 다시 보내기 submits the same Submission again. Another tab
+   * shares the storage, so nothing but the id tells two rows apart. */
+  const rows = new WeakMap<Submission, string>();
+  const rowOf = (runs: LocalRun[], s: Submission) => runs.findIndex((r) => r.id !== undefined && r.id === rows.get(s));
   return {
     async submit(s) {
       const header = headerOf(s.replay); // 내 기록 keeps the header only
@@ -54,21 +58,27 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
           return answer.ok ? answer.json() : null;
         }).catch(() => null);
         if (isReply(reply)) {
-          // A resend: the newest copy of this run that failed before is now on the server.
-          const runs = local.load();
-          const same = (r: StoredRun) =>
-            r.sent === 'failed' && JSON.stringify([r.record, r.replay]) === JSON.stringify([s.record, header]);
-          const at = runs.findLastIndex(same);
-          if (at >= 0) local.save(runs.toSpliced(at, 1));
+          // A resend: the row of its earlier failure goes. The server has the run, so a row that stays is only a duplicate.
+          try {
+            const runs = local.load();
+            const at = rowOf(runs, s);
+            if (at >= 0) local.save(runs.toSpliced(at, 1));
+          } catch {
+            // this browser's storage refused: the run is still saved
+          }
           return sent(reply);
         }
       }
-      // The server has not seen it: no 일일 판정 and no board.
+      // The server has not seen it: no 일일 판정 and no board. A resend that fails again changes its row, not adds one.
+      const runs = local.load();
+      const at = rowOf(runs, s);
       const run: StoredRun = {
-        callsign: s.callsign, record: s.record, missions: s.missions, replay: header, createdAt: new Date().toISOString(),
+        callsign: s.callsign, record: s.record, missions: s.missions, replay: header, createdAt: runs[at]?.createdAt ?? new Date().toISOString(),
         ranked: false, dailyOk: false, unverifiedWhy: null, sent: tried ? 'failed' : 'no',
       };
-      local.save([...local.load(), run]);
+      const id = rows.get(s) ?? crypto.randomUUID();
+      local.save(at >= 0 ? runs.with(at, { ...run, id }) : [...runs, { ...run, id }]);
+      rows.set(s, id);
       return run;
     },
     async board(mode, scenario, b, day) {
@@ -81,7 +91,12 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
     },
     async mine() {
       const server: unknown[] = await within(READ_MS, () => remote.runs(KEEP)).catch(() => []);
-      return [...server.filter(isReply).map(sent), ...local.load().reverse()].sort(newestFirst).slice(0, KEEP);
+      const here = local.load().map((r): StoredRun => {
+        const run = { ...r };
+        delete run.id; // this browser's own bookkeeping
+        return run;
+      });
+      return [...server.filter(isReply).map(sent), ...here.reverse()].sort(newestFirst).slice(0, KEEP);
     },
   };
 }

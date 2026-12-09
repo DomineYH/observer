@@ -1,7 +1,7 @@
 // npm run deploy:check (#258 §5, docs/deploy.md): the private deployment, after each production deploy, from the owner's
 // computer. Only reads and refused writes: it stores nothing on the deployment or in Supabase, so it can be re-run any time.
 import { expect, test } from 'vitest';
-import { boardOpen, functionUp, headersFor, locked, maybePaused, noSecret, opened, refused, runsClosed, type Seen, type Verdict } from './verdicts';
+import { assetsIn, boardOpen, functionUp, headersFor, locked, maybePaused, noSecret, opened, refused, runsClosed, type Seen, type Verdict } from './verdicts';
 
 const NAMES = ['OBSERVER_DEPLOY_URL', 'VERCEL_AUTOMATION_BYPASS_SECRET', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'] as const;
 const missing = NAMES.filter((n) => !process.env[n]);
@@ -42,14 +42,13 @@ test('정적 묶음 어디에도 비밀 키가 없다', async () => {
   const index = await see(DEPLOY);
   pass(opened(index));
   const files = [{ name: 'index.html', text: index.body }];
-  const ASSET = /assets\/[\w.-]+\.(?:js|css)/g;
-  const names = [...new Set(index.body.match(ASSET))];
+  const names = assetsIn('index.html', index.body);
   // Chunks name the chunks they load; the list grows while it is walked.
   for (const name of names) {
     const s = await see(new URL(name, DEPLOY).href);
     expect(s.status, name).toBe(200);
     files.push({ name, text: s.body });
-    for (const more of s.body.match(ASSET) ?? []) if (!names.includes(more)) names.push(more);
+    for (const more of assetsIn(name, s.body)) if (!names.includes(more)) names.push(more);
   }
   pass(noSecret(files));
 });

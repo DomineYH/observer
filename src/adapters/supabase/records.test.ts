@@ -137,11 +137,12 @@ test('실제 보관소: 다시 보내기가 성공하면 그 판의 로컬 행�
   at('2026-12-09T03:02:00.000Z');
   await archive.submit(run(1500));
   at('2026-12-09T03:03:00.000Z');
-  await archive.submit(run(1000));
+  const resent = run(1000); // another game with the same record as the 03:01 one
+  await archive.submit(resent);
   fake.failing.clear();
   at('2026-12-09T03:04:00.000Z');
-  expect((await archive.submit(run(1000))).sent).toBe('yes');
-  // The newest failed copy of that run is gone; the other failed one, the other run and the unsent one stay.
+  expect((await archive.submit(resent)).sent).toBe('yes');
+  // The resent game's row is gone; the other game with its record, the other run and the unsent one stay.
   expect(kept(storage).map((r) => [r.record.score, r.sent, r.createdAt.slice(11, 16)])).toEqual([
     [1000, 'no', '03:00'],
     [1000, 'failed', '03:01'],
@@ -151,12 +152,87 @@ test('실제 보관소: 다시 보내기가 성공하면 그 판의 로컬 행�
 
 test('실제 보관소: 유일한 못 보낸 판을 다시 보내면 이 브라우저의 행이 비워진다', async () => {
   const { fake, storage, archive } = named();
+  const s = run();
   fake.failing.add('post');
-  await archive.submit(run());
+  await archive.submit(s);
   expect(scoresOf(kept(storage))).toEqual([[2000, 'failed']]);
   fake.failing.clear();
-  expect((await archive.submit(run())).sent).toBe('yes');
+  expect((await archive.submit(s)).sent).toBe('yes');
   expect(kept(storage)).toEqual([]);
+});
+
+test('실제 보관소: 한 판을 몇 번 다시 보내도 이 브라우저의 행은 하나, 성공하면 남지 않는다', async () => {
+  const { fake, storage, archive } = named();
+  const other = run(1500);
+  fake.failing.add('post');
+  await archive.submit(other);
+  const s = run(1000);
+  for (const t of ['03:01', '03:02', '03:03']) {
+    vi.setSystemTime(new Date(`2026-12-09T${t}:00.000Z`));
+    expect((await archive.submit(s)).sent, t).toBe('failed');
+  }
+  expect(kept(storage).map((r) => [r.record.score, r.sent, r.createdAt.slice(11, 16)])).toEqual([
+    [1500, 'failed', '03:00'],
+    [1000, 'failed', '03:01'],
+  ]);
+  fake.failing.clear();
+  expect((await archive.submit(s)).sent).toBe('yes');
+  expect(scoresOf(kept(storage))).toEqual([[1500, 'failed']]);
+});
+
+test('실제 보관소: 저장소를 함께 쓰는 두 탭의 같은 꼴·같은 시각 판도 다시 보내기가 서로의 행을 건드리지 않는다', async () => {
+  const storage = memoryStorage();
+  const a = named(storage);
+  const b = named(storage);
+  a.fake.failing.add('post');
+  b.fake.failing.add('post');
+  await a.archive.submit(run(2000, '참새12'));
+  const s = run(2000, '참새13');
+  await b.archive.submit(s);
+  await b.archive.submit(s);
+  expect(kept(storage).map((r) => [r.callsign, r.sent])).toEqual([['참새12', 'failed'], ['참새13', 'failed']]);
+  b.fake.failing.clear();
+  expect((await b.archive.submit(s)).sent).toBe('yes');
+  expect(kept(storage).map((r) => [r.callsign, r.sent])).toEqual([['참새12', 'failed']]);
+  expect((await a.archive.mine()).filter((r) => 'id' in r)).toEqual([]); // the row id stays this browser's
+});
+
+test('실제 보관소: 행 번호가 없는 예전 행은 읽히고, 다시 보내기가 지우지 않는다', async () => {
+  const storage = memoryStorage();
+  const legacy: StoredRun = {
+    callsign: '참새12', record: RECORD, missions: [], replay: header() as StoredRun['replay'], createdAt: '2026-12-09T03:00:00.000Z',
+    ranked: false, dailyOk: false, unverifiedWhy: null, sent: 'failed',
+  };
+  storage.setItem(LOCAL, JSON.stringify([legacy]));
+  const { fake, archive } = named(storage);
+  const s = run();
+  fake.failing.add('post');
+  await archive.submit(s);
+  fake.failing.clear();
+  expect((await archive.submit(s)).sent).toBe('yes');
+  expect(kept(storage).map(({ callsign, createdAt, sent }) => ({ callsign, createdAt, sent }))).toEqual([
+    { callsign: '참새12', createdAt: legacy.createdAt, sent: 'failed' },
+  ]);
+  fake.runs = [];
+  expect(await archive.mine()).toEqual([legacy]);
+});
+
+test('실제 보관소: 서버가 받은 판은 이 브라우저의 행을 지우지 못해도 sent yes', async () => {
+  const storage = memoryStorage();
+  let readOnly = false;
+  const { fake, archive } = named({
+    getItem: storage.getItem,
+    setItem(k, v) {
+      if (readOnly) throw new DOMException('read-only', 'SecurityError');
+      storage.setItem(k, v);
+    },
+  });
+  const s = run();
+  fake.failing.add('post');
+  expect((await archive.submit(s)).sent).toBe('failed');
+  readOnly = true;
+  fake.failing.clear();
+  expect((await archive.submit(s)).sent).toBe('yes');
 });
 
 test('실제 보관소: 저장도 못 하면 던진다', async () => {
