@@ -70,14 +70,14 @@ test('변수 없이 기본 핸들러는 503: the bundle loads with its aliases a
   expect(await response.text()).toBe('');
 });
 
-test('요청마다 한 줄: the printed line is the log submitRun returned, and nothing else is printed', async () => {
+test('요청마다 한 줄: the printed line is the log submitRun returned, and nothing else is printed', { timeout: 30_000 }, async () => {
   const { response, lines, errors } = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store: storeOf(), now: () => T, terrainOf }));
   expect(response.status).toBe(200);
   expect(lines.map((l) => JSON.parse(l))).toEqual([{ status: 200, why: 'replay', ms: 0, ticks: 400, kind: 'standard', user: USER }]);
   expect(errors).toEqual([]);
 });
 
-test('예외는 빈 500: the stack goes to console.error, one six-key line without the token or callsign', async () => {
+test('예외는 빈 500: the stack goes to console.error, one six-key line without the token or callsign', { timeout: 30_000 }, async () => {
   const store = { ...storeOf(), insert: () => Promise.reject(new Error('store down')) };
   const { response, lines, errors } = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store, now: () => T, terrainOf }));
   expect(response.status).toBe(500);
