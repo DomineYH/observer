@@ -17,8 +17,9 @@ const seedAt = (ms: number) => {
  * 기본 포 and the weather the seed makes. The mode is not looked at. */
 export async function dailyOk(h: ReplayHeader, received: number): Promise<boolean> {
   if (h.seedKind !== 'daily' || (h.seed !== seedAt(received) && h.seed !== seedAt(received - LATE_MS))) return false;
-  const { scenario } = dailyScenario(h.seed, h.terrain?.id ?? 'mock', PLACEMENTS);
-  if (scenario.id !== h.scenario.id || scenario.version !== h.scenario.version) return false;
+  // A 전장 this build has no 배치 on (a newer client's, say) has no 일일 시나리오: dailyScenario gives undefined.
+  const scenario = dailyScenario(h.seed, h.terrain?.id ?? 'mock', PLACEMENTS)?.scenario;
+  if (scenario?.id !== h.scenario.id || scenario.version !== h.scenario.version) return false;
   if (h.guns.id !== BASE_GUNS.id || h.guns.version !== BASE_GUNS.version) return false;
   const weather = await mockWeather.load(h.seed, 'daily');
   return (Object.keys(weather) as (keyof typeof weather)[]).every((k) => weather[k] === h.weather[k]);
