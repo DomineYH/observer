@@ -117,6 +117,12 @@ export default defineConfig(
     ban('^@adapters/mock(/|$)', 'ui는 어댑터 인터페이스만 쓰고 구체 어댑터는 주입받는다'),
   ]),
   ...moduleImports('src/app', []),
+  // The submit function (#256 §3): of the assembly point only the seed rules, of the mocks only the daily weather (OQ-4).
+  ...moduleImports('src/server', [
+    ban('^@(ui|render)(/|$)', '서버는 화면과 그리기에 의존하지 않는다'),
+    ban('^@app(?!/seed$)(/|$)', '서버는 조립 지점에서 seed만 쓴다'),
+    ban('^@adapters/mock(?!/weather$)(/|$)', '서버는 mock 가운데 기상만 쓴다'),
+  ]),
   // The terrain processing folder reuses the app's 풀기 and hashes but never the scenario.
   { files: ['terrain/**'], rules: imports(NO_SCENARIO) },
   // Determinism bans: the simulation, the mock terrain generator, the 지형 파일 code they share, and the
