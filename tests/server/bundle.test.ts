@@ -114,9 +114,9 @@ test('골든 10종을 묶음에 내면 잰 판정 그대로: 3 verified, 7 repla
   expect(goldenFiles()).toEqual(Object.keys(GOLDEN_VERDICTS));
 });
 
-test.for(Object.entries(GOLDEN_VERDICTS))('골든 %s through the bundle and its own land lookup', async ([file, want]) => {
+test.for(Object.entries(GOLDEN_VERDICTS))('골든 %s through the bundle and its own land lookup', { timeout: 30_000 }, async ([file, want]) => {
   const { response } = await fn.submitRun(requestOf(submissionOfGolden(file)), { store: storeOf(), now: () => T, terrainOf: fn.terrainOf });
   expect(response.status).toBe(200);
   const reply = (await response.json()) as SubmitReply;
   expect([reply.unverifiedWhy, reply.dailyOk]).toEqual(want);
-}, 30_000);
+});
