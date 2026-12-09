@@ -89,6 +89,7 @@ test.for([
   ['session_not_found', 403, 401, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' }],
   ['bad_jwt', 403, 401, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' }],
   ['upstream 503', 503, 500, { message: 'Service Unavailable' }],
+  ['over_request_rate_limit', 429, 500, { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }],
 ] as const)('Auth가 %s (%i) → %i', { timeout: 30_000 }, async ([, status, want, body]) => {
   const server = await withServer();
   vi.stubGlobal('fetch', async () => Response.json(body, { status }));
@@ -133,17 +134,47 @@ test('요청마다 한 줄: the printed line is the log submitRun returned, and 
   expect(errors).toEqual([]);
 });
 
-test('예외는 빈 500: the stack goes to console.error, one six-key line without the token or callsign', { timeout: 30_000 }, async () => {
-  const store = { ...storeOf(), insert: () => Promise.reject(new Error('store down')) };
-  const { response, lines, errors } = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store, now: () => T, terrainOf }));
-  expect(response.status).toBe(500);
-  expect(await response.text()).toBe('');
-  expect(lines).toHaveLength(1);
-  expect(Object.keys(JSON.parse(lines[0]!)).sort()).toEqual(['kind', 'ms', 'status', 'ticks', 'user', 'why']);
-  expect(JSON.parse(lines[0]!).status).toBe(500);
-  for (const secret of [TOKEN, CALLSIGN]) expect(lines[0]).not.toContain(secret);
-  expect(errors).toHaveLength(1);
-  expect(String(errors[0]![0])).toContain('store down');
+/** Stands for row data, a body or anything private an upstream error may carry back (#260 §3). */
+const MARKER = 'ROW-DATA-7f3c';
+const everything = (p: { lines: string[]; errors: unknown[][] }) => [...p.lines, ...p.errors.flat().map((e) => (typeof e === 'string' ? e : JSON.stringify(e) ?? String(e)))].join('\n');
+
+test('예외는 빈 500: one six-key line, and console.error gets the error\'s frames, not its message', { timeout: 30_000 }, async () => {
+  const store = { ...storeOf(), insert: () => Promise.reject(new Error(`store down ${MARKER}`)) };
+  const p = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store, now: () => T, terrainOf }));
+  expect(p.response.status).toBe(500);
+  expect(await p.response.text()).toBe('');
+  expect(p.lines).toHaveLength(1);
+  expect(Object.keys(JSON.parse(p.lines[0]!)).sort()).toEqual(['kind', 'ms', 'status', 'ticks', 'user', 'why']);
+  expect(JSON.parse(p.lines[0]!).status).toBe(500);
+  expect(p.errors).toHaveLength(1);
+  expect(everything(p)).toContain('    at ');
+  for (const secret of [TOKEN, CALLSIGN, MARKER]) expect(everything(p)).not.toContain(secret);
+});
+
+test('저장소 오류의 내용은 찍지 않는다: a PostgREST error with row data in it logs its operation and code only', { timeout: 30_000 }, async () => {
+  const server = await withServer();
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: USER });
+    if (url.pathname === '/rest/v1/profiles') return Response.json({ callsign: CALLSIGN });
+    if (method === 'HEAD') return new Response(null, { status: 200, headers: { 'content-range': '*/0' } });
+    return Response.json(
+      { code: '23514', details: `Failing row contains (${USER}, ${CALLSIGN}, ${MARKER}).`, hint: MARKER, message: `new row violates check ${MARKER}` },
+      { status: 400 },
+    );
+  });
+  try {
+    const p = await printed(() => server.default.fetch(requestOf(submissionOfGolden('0-empty.json'))));
+    expect(p.response.status).toBe(500);
+    expect(JSON.parse(p.lines[0]!)).toMatchObject({ status: 500, why: 'exception' });
+    expect(p.errors).toHaveLength(1);
+    expect(everything(p)).toContain('insert');
+    expect(everything(p)).toContain('23514');
+    for (const secret of [TOKEN, CALLSIGN, MARKER]) expect(everything(p)).not.toContain(secret);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test('문경 지형: the land read through the bundle has its expected id, 판 and 지형 해시', async () => {
