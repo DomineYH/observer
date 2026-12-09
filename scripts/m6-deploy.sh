@@ -126,8 +126,14 @@ if stage 'Vercel: 배포 보호 켜기 (변수보다 먼저)'; then
   pause
   need OBSERVER_DEPLOY_URL https_url '운영 주소 (https://….vercel.app):'
   if [ -z "$DRY" ]; then
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$OBSERVER_DEPLOY_URL" || echo 000)
-    case $code in 401 | 403 | 30?) say "✓ 토큰 없이 $code: 잠겼다" ;; *) fail "토큰 없이 $code: 아직 열려 있다. 보호를 켠 뒤 다시(6단계)" ;; esac
+    # docs/deploy.md §4's rule, as tests/deploy/verdicts.ts `locked`: 401·403, or a 3xx to vercel.com or its subdomains.
+    seen=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$OBSERVER_DEPLOY_URL" || echo 000)
+    code=${seen%% *}
+    host=${seen#* }; host=${host#*://}; host=${host%%[/?#]*}; host=${host##*@}; host=${host%%:*}
+    case $code:$host in
+      401:* | 403:* | 3??:vercel.com | 3??:*.vercel.com) say "✓ 토큰 없이 $code: 잠겼다" ;;
+      *) fail "토큰 없이 $code${host:+ → $host}: 아직 열려 있다. 보호를 켠 뒤 다시(6단계)" ;;
+    esac
   fi
 fi
 

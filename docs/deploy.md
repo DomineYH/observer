@@ -60,7 +60,7 @@ SUPABASE_URL=https://<ref>.supabase.co SUPABASE_PUBLISHABLE_KEY=sb_publishable_�
 
 보는 것(판정은 `tests/deploy/verdicts.ts`, `npm test`가 사례 표로 검증한다):
 
-1. 토큰 없이 운영 주소 → Vercel 로그인으로 막힌다. 토큰과 함께 → 200.
+1. 토큰 없이 운영 주소 → Vercel 로그인으로 막힌다: 401·403, 또는 `vercel.com`(그 하위 도메인 포함)으로 보내는 3xx. 같은 배포 안으로 보내는 3xx는 열린 것이다. 토큰과 함께 → 200. 안내 스크립트의 6단계도 이 규칙으로 본다.
 2. `/api/submit-run`에 사용자 토큰 없이 POST → 함수의 401(함수가 떴고 서버 변수가 있다). 503이면 서버 변수 없음, 404면 함수가 실리지 않음.
 3. 내려받은 정적 묶음(HTML·JS·CSS) 어디에도 `sb_secret_` 뒤에 키 글자가 없다.
 4. publishable 키로 `runs` 읽기 → 빈 결과. `runs` 넣기·고치기·지우기와 `profiles` 지우기 → 권한으로 거부(42501). `board_rows` 부르기 → 배열.
