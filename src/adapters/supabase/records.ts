@@ -1,7 +1,7 @@
 // The real 기록 보관소 (#256 §6, §7): submits to POST /api/submit-run, reads boards and 내 기록 from Supabase, and keeps
 // what it could not send in this browser. It takes every failure in itself: a game never stops on the server.
 import { callsignFault } from '../callsign';
-import type { RecordArchive, ReplayHeader, StoredRun, SubmitReply } from '../index';
+import { headerOf, type RecordArchive, type StoredRun, type SubmitReply } from '../index';
 import type { browserRuns } from '../mock/records';
 import { flag, isMission, isObject, isRankRecord, isRecord, isWhy } from '../runFormat';
 import { within } from './account';
@@ -39,8 +39,7 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
   });
   return {
     async submit(s) {
-      const header: ReplayHeader & { inputs?: unknown } = { ...s.replay };
-      delete header.inputs; // 내 기록 keeps the header only
+      const header = headerOf(s.replay); // 내 기록 keeps the header only
       // No callsign (the placeholder is reserved) means no profile: the server would refuse, so nothing is sent (OQ-9).
       const token = named(s.callsign) ? await remote.token().catch(() => null) : null;
       if (token) {

@@ -96,6 +96,11 @@ export interface Submission {
 
 /** The 재생 자료 without its 입력 기록: what a kept run gives back. */
 export type ReplayHeader = Omit<ReplayData, 'inputs'>;
+export const headerOf = (replay: ReplayHeader & { inputs?: unknown }): ReplayHeader => {
+  const header = { ...replay };
+  delete header.inputs;
+  return header;
+};
 /** Why the server kept a run as 미검증. */
 export type UnverifiedWhy = 'version' | 'replay' | 'mismatch';
 

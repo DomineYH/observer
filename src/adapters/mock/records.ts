@@ -1,6 +1,6 @@
 // 기록 보관소 mock (demo lines 1457–1460, 1495–1503; PRD 10.2): this browser's runs plus fake rows, ranked by board.
 import type { GameRecord } from '@sim';
-import type { Board, RankRow, RecordArchive, ReplayHeader, StoredRun } from '../index';
+import { headerOf, type Board, type RankRow, type RecordArchive, type ReplayHeader, type StoredRun } from '../index';
 import { flag, isMission, isObject, isRecord, isWhy, oneOf } from '../runFormat';
 
 const fake = (
@@ -74,12 +74,6 @@ const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is Stored =>
 /** 랭킹 자격 (PRD 10.2, ADR 0021): 일일 시드 ended in 표준 or 실전, read off the record itself. */
 const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
 const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
-/** The 재생 자료 without its 입력 기록. */
-const headerOf = (replay: ReplayHeader & { inputs?: unknown }): ReplayHeader => {
-  const header = { ...replay };
-  delete header.inputs;
-  return header;
-};
 /** A stored run in the kept shape; a pre-M6 one gets the status a mock run has. */
 const keptOf = (r: Stored): StoredRun => ({
   callsign: r.callsign,
