@@ -94,6 +94,9 @@ td:last-child {
   flex: none;
   white-space: nowrap;
 }
+.hb-menu > dialog {
+  white-space: normal;
+}
 .band button {
   padding: 3px 1px;
 }
@@ -619,6 +622,14 @@ dialog.quickref::backdrop {
   th,
   td {
     padding: 2px 5px;
+  }
+  .hb-menu > dialog {
+    max-width: calc(100vw - 16px);
+    padding: 10px;
+  }
+  .hb-menu > dialog th,
+  .hb-menu > dialog td {
+    padding: 2px 3px;
   }
   dialog.quickref {
     width: calc(100vw - 16px);
