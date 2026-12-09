@@ -31,6 +31,11 @@ function modeOf(r: StoredRun, placements: readonly Named[]): string {
   return cell.join(' · ');
 }
 const resultOf = (r: StoredRun) => (r.record.cleared ? '섬멸' : r.record.observerLost ? '관측반 손실' : '미완');
+export type Period = 'daily' | 'all';
+const PERIODS: { period: Period; name: string }[] = [
+  { period: 'daily', name: '일일' },
+  { period: 'all', name: '전체 기간' },
+];
 const MODES: { mode: RankedMode; name: string }[] = [
   { mode: 'standard', name: '표준' },
   { mode: 'combat', name: '실전' },
@@ -38,11 +43,28 @@ const MODES: { mode: RankedMode; name: string }[] = [
 const MINE_SHOWN = 10;
 /** A stored UTC ISO time as an ISO string in Korea time (UTC+9, no daylight saving), to be sliced for display. */
 const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString();
+/** MM-DD from a YYYYMMDD seed date. */
+const dayText = (day: number) => `${String(Math.trunc(day / 100) % 100).padStart(2, '0')}-${String(day % 100).padStart(2, '0')}`;
+
+/** 내 기록's last cell: the first that applies (#262 §2). */
+export function statusOf(r: StoredRun, remote: boolean): string {
+  if (r.sent === 'failed') return '못 보냄';
+  if (remote && r.sent === 'no') return '보내지 않음';
+  if (r.unverifiedWhy !== null) return `검증 안 됨(${r.unverifiedWhy})`;
+  if (r.ranked) return '랭킹 집계';
+  if (r.record.seedKind === 'daily' && (r.record.mode === 'standard' || r.record.mode === 'combat') && !r.dailyOk) return '일일 제외';
+  return '—';
+}
 
 /** The board the dialog opens on: 실전 when the game is 실전, otherwise 표준. */
 export const firstMode = (m: Mode): RankedMode => (m === 'combat' ? 'combat' : 'standard');
 
 interface Props {
+  period: Period;
+  onPeriod: (p: Period) => void;
+  day: number;
+  remote: boolean;
+  loading: boolean;
   board: Board;
   rows: readonly RankRow[];
   mine: readonly StoredRun[];
@@ -57,12 +79,23 @@ interface Props {
 }
 
 /** The dialog's content: the chosen board, its tabs and this browser's runs. */
-export function Ranking({ board, rows, mine, callsign, onBoard, placements, mode, onMode, scenario, scenarios, onScenario }: Props) {
+export function Ranking({ period, onPeriod, day, remote, loading, board, rows, mine, callsign, onBoard, placements, mode, onMode, scenario, scenarios, onScenario }: Props) {
   const shown = BOARDS.find((b) => b.board === board)!;
+  const modeName = MODES.find((m) => m.mode === mode)!.name;
+  const scope = period === 'daily' ? `${modeName} 모드 · ${dayText(day)} 일일 시드 기록만 집계` : `${modeName} 모드·일일 시드 기록만 집계`;
   return (
     <>
       <h2 id="ranking-title">랭킹</h2>
-      <p>{MODES.find((m) => m.mode === mode)!.name} 모드·일일 시드 기록만 집계 · 호출부호당 최고 기록 1개{mode === 'standard' && ' · 목업 표시는 가상의 예시 데이터입니다.'}</p>
+      <p>
+        {scope} · 호출부호당 최고 기록 1개{!loading && rows.some((r) => r.fake) && ' · 목업 표시는 가상의 예시 데이터입니다.'}
+      </p>
+      <div>
+        {PERIODS.map((p) => (
+          <button key={p.period} type="button" aria-pressed={p.period === period} onClick={() => onPeriod(p.period)}>
+            {p.name}
+          </button>
+        ))}
+      </div>
       <div>
         {MODES.map((m) => (
           <button key={m.mode} type="button" aria-pressed={m.mode === mode} onClick={() => onMode(m.mode)}>
@@ -70,7 +103,7 @@ export function Ranking({ board, rows, mine, callsign, onBoard, placements, mode
           </button>
         ))}
       </div>
-      {scenarios.length > 1 && (
+      {period === 'all' && scenarios.length > 1 && (
         <div>
           {scenarios.map((p) => (
             <button key={p.scenario.id} type="button" aria-pressed={p.scenario.id === scenario} onClick={() => onScenario(p.scenario.id)}>
@@ -86,40 +119,54 @@ export function Ranking({ board, rows, mine, callsign, onBoard, placements, mode
           </button>
         ))}
       </div>
-      <table>
-        <thead>
-          <tr>
-            {['#', '호출부호', shown.name, '탄', '초탄 오차', '일자'].map((h) => <th key={h}>{h}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={`${r.callsign}-${r.createdAt}`} aria-current={!r.fake && r.callsign === callsign ? 'true' : undefined}>
-              <td>{i + 1}</td>
-              <td>
-                {r.callsign}
-                {r.fake && <small> 목업</small>}
-              </td>
-              <td>{shown.value(r.record)}</td>
-              <td>{r.record.roundsTotal}</td>
-              <td>{error(r.record.firstErrorAvg)}</td>
-              <td>{kst(r.createdAt).slice(5, 10)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && <p>아직 기록이 없습니다</p>}
+      {loading ? (
+        <p role="status">불러오는 중…</p>
+      ) : (
+        <>
+          <table>
+            <thead>
+              <tr>
+                {['#', '호출부호', shown.name, '탄', '초탄 오차', '일자'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={`${r.callsign}-${r.createdAt}`} aria-current={!r.fake && r.callsign === callsign ? 'true' : undefined}>
+                  <td>{i + 1}</td>
+                  <td>
+                    {r.callsign}
+                    {r.fake && <small> 목업</small>}
+                  </td>
+                  <td>{shown.value(r.record)}</td>
+                  <td>{r.record.roundsTotal}</td>
+                  <td>{error(r.record.firstErrorAvg)}</td>
+                  <td>{kst(r.createdAt).slice(5, 10)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!rows.length && <p>{remote ? '아직 기록이 없거나 서버에서 받아오지 못했습니다.' : '아직 기록이 없습니다'}</p>}
+        </>
+      )}
       {board !== 'total' && <p>섬멸 시간·사용 탄은 모든 전투부대를 격멸·제압하고 관측반이 살아남은 기록만 오릅니다. 정확도 = 사격 임무별 초탄 오차 평균 (작을수록 좋음).</p>}
-      <h3>내 기록 (이 브라우저에 저장됨 · 훈련 모드와 연습 시드는 랭킹 제외)</h3>
+      <h3>
+        {remote
+          ? '내 기록 (최근 10개 · 못 보낸 판은 이 브라우저에만 있음 · 훈련 모드와 연습 시드는 랭킹 제외)'
+          : '내 기록 (이 브라우저에 저장됨 · 훈련 모드와 연습 시드는 랭킹 제외)'}
+      </h3>
       <table>
         <thead>
           <tr>
-            {['일시', '호출부호', '모드', '결과', '시간', '탄', '초탄 오차', '점수'].map((h) => <th key={h}>{h}</th>)}
+            {['일시', '호출부호', '모드', '결과', '시간', '탄', '초탄 오차', '점수', '상태'].map((h) => (
+              <th key={h}>{h}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {mine.slice(0, MINE_SHOWN).map((r) => (
-            <tr key={r.createdAt}>
+          {mine.slice(0, MINE_SHOWN).map((r, i) => (
+            <tr key={`${r.createdAt}-${i}`}>
               <td>{kst(r.createdAt).slice(5, 16).replace('T', ' ')}</td>
               <td>{r.callsign}</td>
               <td>{modeOf(r, placements)}</td>
@@ -128,6 +175,7 @@ export function Ranking({ board, rows, mine, callsign, onBoard, placements, mode
               <td>{r.record.roundsTotal}</td>
               <td>{r.record.firstErrorAvg ?? '—'}</td>
               <td>{r.record.score}</td>
+              <td>{statusOf(r, remote)}</td>
             </tr>
           ))}
         </tbody>
@@ -136,42 +184,87 @@ export function Ranking({ board, rows, mine, callsign, onBoard, placements, mode
   );
 }
 
-/** The 랭킹 button and its modal dialog; boards load from 기록 보관소 each time one is shown. It opens on the game's mode
- * (`firstMode`), today's 일일 시나리오 and 종합. */
+export type RankingPick = { period: Period; mode: RankedMode; scenario: string; board: Board };
+export type RankingState = RankingPick & { rows: RankRow[] | null; mine: StoredRun[] };
+
+/** Loads one board and 내 기록 together, discarding any answer overtaken by a newer selection. */
+export function createRankingLoader(
+  archive: RecordArchive,
+  today: string,
+  day: number,
+  onChange: (state: RankingState) => void = () => {},
+) {
+  let req = 0;
+  let state: RankingState | null = null;
+  const set = (next: RankingState) => {
+    state = next;
+    onChange(next);
+  };
+  const load = (p: RankingPick, fresh = false): Promise<void> => {
+    const id = ++req;
+    set({ ...p, rows: null, mine: fresh ? [] : (state?.mine ?? []) });
+    const board = p.period === 'daily' ? archive.board(p.mode, today, p.board, day) : archive.board(p.mode, p.scenario, p.board);
+    const mine = archive.mine();
+    return Promise.all([board, mine]).then(([rows, myRuns]) => {
+      if (id === req) set({ ...p, rows, mine: myRuns });
+    });
+  };
+  return {
+    get state() {
+      return state;
+    },
+    open(mode: Mode, showModal: () => void): Promise<void> {
+      showModal();
+      return load({ period: 'daily', mode: firstMode(mode), scenario: today, board: 'total' }, true);
+    },
+    pick(patch: Partial<RankingPick>): Promise<void> {
+      if (!state) return Promise.resolve();
+      const { period, mode, scenario, board } = state;
+      return load({ period, mode, scenario, board, ...patch });
+    },
+  };
+}
+
+/** The 랭킹 button and its modal dialog; opens at once with 불러오는 중…, then loads 일일, the game's mode
+ * (`firstMode`), today's 일일 시나리오 and 종합 from 기록 보관소. */
 export function RankingDialog(props: {
   archive: RecordArchive;
   callsign: string;
   mode: Mode; // the game's
   today: string; // today's 일일 시나리오 id
+  day: number; // the page's 일일 시드 (YYYYMMDD)
+  remote: boolean;
   scenarios: readonly Named[]; // today's 일일 후보
   placements: readonly Named[];
 }) {
-  const { archive, callsign } = props;
-  type Pick = { mode: RankedMode; scenario: string; board: Board };
+  const { archive, callsign, today, day, remote } = props;
   const dialog = useRef<HTMLDialogElement>(null);
-  const [shown, setShown] = useState<(Pick & { rows: RankRow[]; mine: StoredRun[] }) | null>(null);
-  const load = async (p: Pick) => setShown({ ...p, rows: await archive.board(p.mode, p.scenario, p.board), mine: await archive.mine() });
+  const [shown, setShown] = useState<RankingState | null>(null);
+  const [loader] = useState(() => createRankingLoader(archive, today, day, setShown));
   return (
     <>
-      <button
-        type="button"
-        onClick={async () => {
-          await load({ mode: firstMode(props.mode), scenario: props.today, board: 'total' });
-          dialog.current?.showModal();
-        }}
-      >
+      <button type="button" onClick={() => void loader.open(props.mode, () => dialog.current?.showModal())}>
         랭킹
       </button>
       <dialog ref={dialog} aria-labelledby="ranking-title">
         {shown && (
           <Ranking
-            {...shown}
+            period={shown.period}
+            mode={shown.mode}
+            scenario={shown.scenario}
+            board={shown.board}
+            day={day}
+            remote={remote}
+            loading={shown.rows === null}
+            rows={shown.rows ?? []}
+            mine={shown.mine}
             callsign={callsign}
             placements={props.placements}
             scenarios={props.scenarios}
-            onBoard={(board) => void load({ ...shown, board })}
-            onMode={(mode) => void load({ ...shown, mode })}
-            onScenario={(scenario) => void load({ ...shown, scenario })}
+            onPeriod={(period) => void loader.pick({ period })}
+            onBoard={(board) => void loader.pick({ board })}
+            onMode={(mode) => void loader.pick({ mode })}
+            onScenario={(scenario) => void loader.pick({ scenario })}
           />
         )}
         <form method="dialog">
