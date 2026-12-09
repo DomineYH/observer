@@ -9,7 +9,11 @@ export type Ended = { replay?: ReplayData; saved: DebriefSaved };
 /** What a game that just ended does with 기록 보관소. A tutorial game never reaches it: this is the only guard (#253 §6). */
 export function submitEnded(isTutorial: boolean, make: () => Submission, archive: Pick<RecordArchive, 'submit'>, set: (r: Ended) => void): void {
   if (isTutorial) return set({ saved: 'tutorial' });
-  const submission = make();
+  send(make(), archive, set);
+}
+
+/** One submit of a submission: pending, then the kept run or 'failed'. 다시 보내기 calls it again with the same one. */
+export function send(submission: Submission, archive: Pick<RecordArchive, 'submit'>, set: (r: Ended) => void): void {
   const done = (saved: StoredRun | 'failed') => set({ replay: submission.replay, saved });
   set({ replay: submission.replay, saved: 'pending' });
   archive.submit(submission).then(done, () => done('failed'));

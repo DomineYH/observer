@@ -37,13 +37,25 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   );
 }
 
-/** What 기록 보관소 made of the submission (demo recordHTML's note). */
-function savedNote(saved: DebriefSaved): string {
+/** What 기록 보관소 made of the submission (demo recordHTML's note; #262 §3): the first that holds, in this order. */
+function savedNote(saved: DebriefSaved, remote: boolean): string {
   if (saved === 'tutorial') return '튜토리얼 판은 기록·랭킹에 저장하지 않습니다.';
   if (saved === 'pending') return '저장 중…';
   if (saved === 'failed') return '이 브라우저에 기록을 저장하지 못했습니다.';
+  if (saved.sent === 'failed') return '서버에 보내지 못했습니다 · 이 판은 이 브라우저에만 남았습니다.';
+  if (remote && saved.sent === 'no') return '이 브라우저에만 저장했습니다 · 호출부호를 정하지 않아 서버에 보내지 않았습니다.';
   if (saved.ranked) return `저장했습니다 · ${saved.record.mode === 'combat' ? '실전' : '표준'} 모드 · 일일 시드: 랭킹 집계`;
-  return saved.record.mode === 'training' ? '저장했습니다 · 훈련 모드를 썼으므로 랭킹에서는 제외' : '저장했습니다 · 연습 시드: 랭킹에서는 제외';
+  if (saved.record.mode === 'training') return '저장했습니다 · 훈련 모드를 썼으므로 랭킹에서는 제외';
+  if (saved.record.seedKind === 'practice') return '저장했습니다 · 연습 시드: 랭킹에서는 제외';
+  if (saved.unverifiedWhy) return '저장했습니다 · 검증되지 않아 랭킹에서는 제외';
+  return '저장했습니다 · 오늘의 일일 판으로 인정되지 않아 랭킹에서는 제외';
+}
+
+/** Why the server did not verify the run, whatever the run's kind: a 훈련 판 still learns to reload. */
+function whyNote(saved: DebriefSaved): string | null {
+  if (typeof saved === 'string' || !saved.unverifiedWhy) return null;
+  if (saved.unverifiedWhy === 'version') return '앱과 서버의 버전이 달라 이 판은 검증되지 않았습니다. 새로 고침하면 다음 판부터 검증됩니다.';
+  return `서버가 다시 돌린 결과가 이 판과 달라 검증되지 않았습니다. (${saved.unverifiedWhy})`;
 }
 
 interface Props {
@@ -54,6 +66,10 @@ interface Props {
   saved: DebriefSaved;
   replay?: ReplayData;
   briefing: Briefing; // the chosen 배치's 작전 준비 글: names the 접근로
+  /** The real build (#262 §0): a run kept without a callsign was not sent. */
+  remote?: boolean;
+  /** Sends the just-ended game's submission again; absent once it is no longer in memory. */
+  onResend?: () => void;
   /** A combat game's 무전 기록 and 레이저 한도: the 실전 한 줄 is counted from them. */
   lines?: readonly LogLine[];
   laserLimit?: number;
@@ -61,8 +77,9 @@ interface Props {
   tutorial?: TutorialDebrief;
 }
 
-export function Debrief({ state: s, record: r, grid, callsign, saved, replay, briefing, lines = [], laserLimit = 0, tutorial }: Props) {
+export function Debrief({ state: s, record: r, grid, callsign, saved, replay, briefing, remote = false, onResend, lines = [], laserLimit = 0, tutorial }: Props) {
   const combat = combatLine(s, lines, laserLimit);
+  const why = whyNote(saved);
   const fired = s.missions.filter((m) => m.impacts.length + m.flights.length > 0);
   const where = s.platoons
     .map((p, pid) => `${unitName(s.platoons, pid)} ${p.route ? briefing.routes[p.route] : gridLabel(grid.letters, gridOf(grid, p))}`)
@@ -114,7 +131,18 @@ export function Debrief({ state: s, record: r, grid, callsign, saved, replay, br
       </p>
       {combat && <p>{combat}</p>}
       <h3>기록 — {callsign}</h3>
-      <p>{savedNote(saved)}</p>
+      <p>
+        {savedNote(saved, remote)}
+        {onResend && typeof saved !== 'string' && saved.sent === 'failed' && (
+          <>
+            {' '}
+            <button type="button" onClick={onResend}>
+              다시 보내기
+            </button>
+          </>
+        )}
+      </p>
+      {why && <p>{why}</p>}
       <Table head={['항목', '값']} rows={metrics} />
       {saved !== 'tutorial' && (
         <details>

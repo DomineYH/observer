@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { StoredRun, Submission } from '@adapters/index';
-import { submitEnded, type Ended } from './submit';
+import { send, submitEnded, type Ended } from './submit';
 import { readGolden } from '../../tests/golden/golden';
 
 const g = readGolden('3-time-limit.json');
@@ -36,5 +36,35 @@ describe('submitEnded: what an ended game does with 기록 보관소', () => {
     const { results } = run(false, async () => Promise.reject(new Error('offline')));
     await vi.waitFor(() => expect(results).toHaveLength(2));
     expect(results[1]).toEqual({ replay: g.replay, saved: 'failed' });
+  });
+});
+
+describe('send: 다시 보내기 the same submission (#262 §3)', () => {
+  const failed = { ...stored, sent: 'failed' } as StoredRun;
+  function resend(replies: StoredRun[]) {
+    const results: Ended[] = [];
+    const archive = { submit: vi.fn(async () => replies.shift()!) };
+    return { results, archive, go: () => send(submission, archive, (r) => results.push(r)) };
+  }
+
+  test('a failed send, then a resend that succeeds: pending, failed, pending, the kept run', async () => {
+    const { results, archive, go } = resend([failed, stored]);
+    go();
+    await vi.waitFor(() => expect(results).toHaveLength(2));
+    go();
+    await vi.waitFor(() => expect(results).toHaveLength(4));
+    expect(results.map((r) => r.saved)).toEqual(['pending', failed, 'pending', stored]);
+    expect(results.every((r) => r.replay === g.replay)).toBe(true);
+    expect(archive.submit).toHaveBeenCalledTimes(2);
+    expect(archive.submit).toHaveBeenNthCalledWith(2, submission);
+  });
+
+  test('a resend that fails again gives the failed run back, so its button returns', async () => {
+    const { results, go } = resend([failed, failed]);
+    go();
+    await vi.waitFor(() => expect(results).toHaveLength(2));
+    go();
+    await vi.waitFor(() => expect(results).toHaveLength(4));
+    expect(results.map((r) => r.saved)).toEqual(['pending', failed, 'pending', failed]);
   });
 });

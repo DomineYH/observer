@@ -178,3 +178,16 @@ test('F-22: 자료 출처 줄', () => {
   // Only on 작전 준비: the one-line panel after the start has none.
   expect(text(20261106, 'daily', { ...PREP, phase: 'live' }, 'CH', terrain)).not.toContain('OpenStreetMap');
 });
+
+test('작전 준비: 호출부호 안내 한 줄은 판 정보 카드 바로 아래, 입력 칸이 가리키는 id로 (#262 §4)', () => {
+  const NOTE = '<p id="callsign-note">호출부호는 이 브라우저에 묶입니다. 브라우저 데이터를 지우거나 다른 기기를 쓰면 호출부호와 기록을 되찾을 수 없습니다.</p>';
+  const under = new RegExp(`</section>${NOTE}<h2>작전 준비 — 관측소 선정</h2>`);
+  for (const seedKind of ['daily', 'practice'] as const) expect(markup(20261106, seedKind)).toMatch(under);
+  // A 튜토리얼 판 shows it too: its callsign is the same browser's.
+  const tutorial = renderToStaticMarkup(
+    <PrepPanel state={PREP} scenario={BASE.scenario} briefing={BASE.briefing} terrain={flatTerrain()} seed={1} seedKind="practice" weather={WEATHER} send={() => {}} queued={[]} live={PREP} preset={null} onPreset={() => {}} scenarios={SCENARIOS} mode="training" onMode={() => {}} gun="base" onGun={() => {}} tutorial />,
+  );
+  expect(tutorial).toMatch(under);
+  // Only while the callsign can change: gone with 작전 개시.
+  expect(markup(20261106, 'daily', { ...PREP, phase: 'live' })).not.toContain('callsign-note');
+});
