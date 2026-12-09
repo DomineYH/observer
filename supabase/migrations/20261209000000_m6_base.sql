@@ -23,7 +23,8 @@ create table public.runs (
   replay jsonb not null,
   verified boolean not null,
   daily_ok boolean not null,
-  unverified_why text,
+  -- Why a run is 미검증 (#253); a verified run has none.
+  unverified_why text check (unverified_why in ('version', 'replay', 'mismatch')),
   mode text generated always as (record->>'mode') stored,
   seed bigint generated always as ((record->>'seed')::bigint) stored,
   scenario text generated always as (replay->'scenario'->>'id') stored,
@@ -37,7 +38,8 @@ create table public.runs (
   ranked boolean generated always as
     (verified and daily_ok and record->>'mode' in ('standard', 'combat')) stored,
   -- 내 기록 reads the 재생 자료 without its 입력 기록 (#256).
-  header jsonb generated always as (replay - 'inputs') stored
+  header jsonb generated always as (replay - 'inputs') stored,
+  check (verified = (unverified_why is null))
 );
 create index runs_board_idx on public.runs (mode, scenario, seed) where ranked;
 create index runs_mine_idx on public.runs (user_id, created_at desc);
