@@ -40,10 +40,16 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
   return {
     async submit(s) {
       const header = headerOf(s.replay); // 내 기록 keeps the header only
-      // No callsign (the placeholder is reserved) means no profile: the server would refuse, so nothing is sent (OQ-9).
-      const token = named(s.callsign) ? await remote.token().catch(() => null) : null;
-      if (token) {
+      // No callsign (the placeholder is reserved) or no session means no profile: the server would refuse, so nothing is
+      // sent (OQ-9). A token lookup that fails or stalls is a failed send, inside the same 30 s.
+      let tried = named(s.callsign);
+      if (tried) {
         const reply = await within(SUBMIT_MS, async (signal) => {
+          const token = await remote.token();
+          if (!token) {
+            tried = false;
+            return null;
+          }
           const answer = await post(JSON.stringify(s), token, signal);
           return answer.ok ? answer.json() : null;
         }).catch(() => null);
@@ -60,7 +66,7 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
       // The server has not seen it: no 일일 판정 and no board.
       const run: StoredRun = {
         callsign: s.callsign, record: s.record, missions: s.missions, replay: header, createdAt: new Date().toISOString(),
-        ranked: false, dailyOk: false, unverifiedWhy: null, sent: token ? 'failed' : 'no',
+        ranked: false, dailyOk: false, unverifiedWhy: null, sent: tried ? 'failed' : 'no',
       };
       local.save([...local.load(), run]);
       return run;
