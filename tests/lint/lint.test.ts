@@ -5,11 +5,13 @@ import { ESLint } from 'eslint';
 const ROOT = new URL('../..', import.meta.url).pathname;
 const eslint = new ESLint({ cwd: ROOT });
 
-/** What `source` reads from the build environment that is not VITE_OBSERVER_BACKEND: other VITE_ names, and any
- * import.meta.env not followed by `.VITE_OBSERVER_BACKEND` (computed, aliased or spread reads hide the name). */
+const ENV_NAMES = ['VITE_OBSERVER_BACKEND', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'];
+
+/** What `source` reads from the build environment that is not one of ENV_NAMES: other VITE_ names, and any
+ * import.meta.env not followed by `.` and one of them (computed, aliased or spread reads hide the name). */
 function otherEnvReads(source: string): string[] {
-  const names = (source.match(/\bVITE_\w+/g) ?? []).filter((n) => n !== 'VITE_OBSERVER_BACKEND');
-  const reads = (source.match(/import\.meta\.env\b(?!\.VITE_OBSERVER_BACKEND\b).{0,20}/g) ?? []).map((r) => `읽기: ${r}`);
+  const names = (source.match(/\bVITE_\w+/g) ?? []).filter((n) => !ENV_NAMES.includes(n));
+  const reads = (source.match(new RegExp(`import\\.meta\\.env\\b(?!\\.(?:${ENV_NAMES.join('|')})\\b).{0,20}`, 'g')) ?? []).map((r) => `읽기: ${r}`);
   return [...names, ...reads];
 }
 
@@ -195,12 +197,14 @@ describe('린트', () => {
     expect(await rulesFor('src/ui/__probe__.tsx', 'export const X = ({ s }: { s: string }) => <b>{s}</b>;')).toEqual([]);
   });
 
-  test('린트: VITE_ 변수는 하나', () => {
+  test('린트: VITE_ 변수는 셋', () => {
     // The matcher itself.
     expect(otherEnvReads('selectBackend(import.meta.env.VITE_OBSERVER_BACKEND); // VITE_OBSERVER_BACKEND')).toEqual([]);
-    for (const code of ['import.meta.env.VITE_API_KEY', 'import.meta.env[k]', 'const e = import.meta.env;', "const k = 'VITE_TOKEN';", 'import.meta.env.MODE'])
+    expect(otherEnvReads('remoteOf({ url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY })')).toEqual([]);
+    const others = ['import.meta.env.VITE_API_KEY', 'import.meta.env.VITE_SUPABASE_SECRET_KEY', 'import.meta.env.VITE_SUPABASE_URLS'];
+    for (const code of [...others, 'import.meta.env[k]', 'const e = import.meta.env;', "const k = 'VITE_TOKEN';", 'import.meta.env.MODE'])
       expect(otherEnvReads(code), code).not.toEqual([]);
-    // The app and the engines pages read the one switch only.
+    // The app and the engines pages read those three only.
     const files = globSync('{src/**/*.{ts,tsx},tests/engines/*.ts}', { cwd: ROOT });
     expect(files.length).toBeGreaterThan(50);
     for (const file of files) expect(otherEnvReads(readFileSync(ROOT + file, 'utf8')), file).toEqual([]);
