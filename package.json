@@ -4,11 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:server": "vite build -c vite.server.config.ts",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",
@@ -18,14 +19,17 @@
     "terrain:fetch": "vitest run --config vitest.terrain-fetch.config.ts",
     "terrain:build": "vitest run --config vitest.terrain-build.config.ts",
     "voice:fetch": "sh scripts/voice-fetch.sh",
-    "voice:check": "vitest run --config vitest.voice-check.config.ts"
+    "voice:check": "vitest run --config vitest.voice-check.config.ts",
+    "deploy:check": "vitest run --config vitest.deploy-check.config.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vosk-browser": "0.0.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.0",
     "@types/node": "^26.6.6",

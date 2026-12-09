@@ -5,11 +5,13 @@ import { ESLint } from 'eslint';
 const ROOT = new URL('../..', import.meta.url).pathname;
 const eslint = new ESLint({ cwd: ROOT });
 
-/** What `source` reads from the build environment that is not VITE_OBSERVER_BACKEND: other VITE_ names, and any
- * import.meta.env not followed by `.VITE_OBSERVER_BACKEND` (computed, aliased or spread reads hide the name). */
+const ENV_NAMES = ['VITE_OBSERVER_BACKEND', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'];
+
+/** What `source` reads from the build environment that is not one of ENV_NAMES: other VITE_ names, and any
+ * import.meta.env not followed by `.` and one of them (computed, aliased or spread reads hide the name). */
 function otherEnvReads(source: string): string[] {
-  const names = (source.match(/\bVITE_\w+/g) ?? []).filter((n) => n !== 'VITE_OBSERVER_BACKEND');
-  const reads = (source.match(/import\.meta\.env\b(?!\.VITE_OBSERVER_BACKEND\b).{0,20}/g) ?? []).map((r) => `읽기: ${r}`);
+  const names = (source.match(/\bVITE_\w+/g) ?? []).filter((n) => !ENV_NAMES.includes(n));
+  const reads = (source.match(new RegExp(`import\\.meta\\.env\\b(?!\\.(?:${ENV_NAMES.join('|')})\\b).{0,20}`, 'g')) ?? []).map((r) => `읽기: ${r}`);
   return [...names, ...reads];
 }
 
@@ -107,6 +109,13 @@ describe('린트', () => {
       ['src/content/__probe__.ts', "import { useState } from 'react';"],
       ['src/adapters/__probe__.ts', "import { readFile } from 'node:fs';"],
       ['src/adapters/mock/terrain/__probe__.ts', "import { next } from '@sim/rng';"],
+      // The server function: no screen, no drawing, of the assembly point only the seed rules, of the mocks only the weather.
+      ['src/server/__probe__.ts', "import { x } from '@ui/x';"],
+      ['src/server/__probe__.ts', "import { x } from '@render/x';"],
+      ['src/server/__probe__.ts', "import { x } from '@app/main';"],
+      ['src/server/__probe__.ts', "import { x } from '@app/seeds';"],
+      ['src/server/__probe__.ts', "import { x } from '@adapters/mock/account';"],
+      ['src/server/__probe__.ts', "import { x } from '../app/seed';"],
     ];
     for (const [file, code] of forbidden) {
       expect(await rulesFor(file, code), `${file}: ${code}`).toContain('@typescript-eslint/no-restricted-imports');
@@ -121,8 +130,19 @@ describe('린트', () => {
       ['src/sim/sub/deep/__probe__.ts', "import { next } from '../../rng'; export { next };"],
       ['src/ui/__probe__.ts', "import type { Sim } from '@sim'; import { x } from '@render/x'; import { y } from '@content/y'; import type { Account } from '@adapters/account'; import { useState } from 'react'; export { x, y, useState }; export type { Sim, Account };"],
       ['src/app/__probe__.ts', "import { a } from '@adapters/mock/account'; import { b } from '@ui/b'; import { c } from '@sim'; export { a, b, c };"],
+      ['src/server/__probe__.ts', "import { a } from '@sim'; import { b } from '@content/lookup'; import { c } from '@adapters/runFormat'; import { d } from '@app/seed'; import { e } from '@adapters/mock/weather'; import { f } from './f'; export { a, b, c, d, e, f };"],
     ];
     for (const [file, code] of allowed) expect(await rulesFor(file, code), `${file}: ${code}`).toEqual([]);
+  });
+
+  test('린트: remote.ts만 supabase-js를 가져온다', async () => {
+    const code = "import { createClient } from '@supabase/supabase-js'; export { createClient };";
+    for (const file of ['src/adapters/__probe__.ts', 'src/adapters/supabase/__probe__.ts', 'src/adapters/supabase/account.ts', 'src/adapters/mock/__probe__.ts'])
+      expect(await rulesFor(file, code), file).toContain('@typescript-eslint/no-restricted-imports');
+    expect(await rulesFor('src/adapters/supabase/remote.ts', code)).toEqual([]);
+    // The exception is that one package: the rest of the adapters' limits still hold there.
+    expect(await rulesFor('src/adapters/supabase/remote.ts', "import { readFile } from 'node:fs'; export { readFile };")).toContain('@typescript-eslint/no-restricted-imports');
+    expect(await rulesFor('src/adapters/supabase/remote.ts', "import { createSim } from '@sim'; export { createSim };")).toContain('@typescript-eslint/no-restricted-imports');
   });
 
   test('린트: 앱 소스는 지형 가공 폴더를 가져오지 않는다', async () => {
@@ -195,12 +215,14 @@ describe('린트', () => {
     expect(await rulesFor('src/ui/__probe__.tsx', 'export const X = ({ s }: { s: string }) => <b>{s}</b>;')).toEqual([]);
   });
 
-  test('린트: VITE_ 변수는 하나', () => {
+  test('린트: VITE_ 변수는 셋', () => {
     // The matcher itself.
     expect(otherEnvReads('selectBackend(import.meta.env.VITE_OBSERVER_BACKEND); // VITE_OBSERVER_BACKEND')).toEqual([]);
-    for (const code of ['import.meta.env.VITE_API_KEY', 'import.meta.env[k]', 'const e = import.meta.env;', "const k = 'VITE_TOKEN';", 'import.meta.env.MODE'])
+    expect(otherEnvReads('remoteOf({ url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY })')).toEqual([]);
+    const others = ['import.meta.env.VITE_API_KEY', 'import.meta.env.VITE_SUPABASE_SECRET_KEY', 'import.meta.env.VITE_SUPABASE_URLS'];
+    for (const code of [...others, 'import.meta.env[k]', 'const e = import.meta.env;', "const k = 'VITE_TOKEN';", 'import.meta.env.MODE'])
       expect(otherEnvReads(code), code).not.toEqual([]);
-    // The app and the engines pages read the one switch only.
+    // The app and the engines pages read those three only.
     const files = globSync('{src/**/*.{ts,tsx},tests/engines/*.ts}', { cwd: ROOT });
     expect(files.length).toBeGreaterThan(50);
     for (const file of files) expect(otherEnvReads(readFileSync(ROOT + file, 'utf8')), file).toEqual([]);

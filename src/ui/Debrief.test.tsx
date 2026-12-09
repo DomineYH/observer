@@ -31,8 +31,8 @@ const text = (el: ReactElement) =>
     .map((l) => l.trim())
     .filter(Boolean);
 /** The debrief as the app draws it: no saved run yet, the 재생 자료 of a game played without the session. */
-const view = (sim: Sim, saved: StoredRun | 'pending' | 'failed' = 'pending', data: ReplayData = replayOf(init(0), [], sim.state.tick)) => (
-  <Debrief state={sim.state} record={sim.record()} grid={flatTerrain().grid} callsign="참새12" saved={saved} replay={data} briefing={BASE.briefing} />
+const view = (sim: Sim, saved: StoredRun | 'pending' | 'failed' = 'pending', data: ReplayData = replayOf(init(0), [], sim.state.tick), remote = false) => (
+  <Debrief state={sim.state} record={sim.record()} grid={flatTerrain().grid} callsign="참새12" saved={saved} replay={data} briefing={BASE.briefing} remote={remote} />
 );
 const debrief = (sim: Sim) => text(view(sim));
 const ENTITIES: Record<string, string> = { '&quot;': '"', '&#x27;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&' };
@@ -135,7 +135,8 @@ test('F-30: 랭킹 자격 — 사후강평의 저장 알림', () => {
   const g = oneMission();
   const stored = (over: Partial<StoredRun['record']>, ranked: boolean): StoredRun => {
     const s = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
-    return { ...s, record: { ...s.record, ...over }, createdAt: '2026-11-07T00:00:00.000Z', ranked };
+    const record = { ...s.record, ...over };
+    return { ...s, record, createdAt: '2026-11-07T00:00:00.000Z', ranked, dailyOk: record.seedKind === 'daily', unverifiedWhy: null, sent: 'no' };
   };
   const said = (saved: StoredRun | 'pending' | 'failed') => text(view(g.sim, saved));
   expect(said('pending')).toContain('기록 — 참새12');
@@ -150,9 +151,70 @@ test('랭킹: 저장 알림 — 실전', () => {
   const g = oneMission();
   const s = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
   const said = (seedKind: 'daily' | 'practice', ranked: boolean) =>
-    text(view(g.sim, { ...s, record: { ...s.record, mode: 'combat', seedKind }, createdAt: '2026-11-07T00:00:00.000Z', ranked }));
+    text(view(g.sim, { ...s, record: { ...s.record, mode: 'combat', seedKind }, createdAt: '2026-11-07T00:00:00.000Z', ranked, dailyOk: seedKind === 'daily', unverifiedWhy: null, sent: 'no' }));
   expect(said('daily', true)).toContain('저장했습니다 · 실전 모드 · 일일 시드: 랭킹 집계');
   expect(said('practice', false)).toContain('저장했습니다 · 연습 시드: 랭킹에서는 제외');
+});
+
+test('사후강평의 저장 줄: 제출 상태·일일 판정·검증 (#262 §3), 표의 순서대로 처음 맞는 문장', () => {
+  const g = oneMission();
+  const s = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
+  const kept = { ...s, createdAt: '2026-11-07T00:00:00.000Z', ranked: false, dailyOk: true, unverifiedWhy: null, sent: 'yes' } satisfies StoredRun;
+  const run = (over: Partial<StoredRun>, record: Partial<StoredRun['record']> = {}): StoredRun => ({ ...kept, ...over, record: { ...kept.record, ...record } });
+  const note = (saved: StoredRun, remote = false) => text(view(g.sim, saved, undefined, remote));
+  const FAILED = '서버에 보내지 못했습니다 · 이 판은 이 브라우저에만 남았습니다.';
+  const NOT_SENT = '이 브라우저에만 저장했습니다 · 호출부호를 정하지 않아 서버에 보내지 않았습니다.';
+  const UNVERIFIED = '저장했습니다 · 검증되지 않아 랭킹에서는 제외';
+  const NOT_DAILY = '저장했습니다 · 오늘의 일일 판으로 인정되지 않아 랭킹에서는 제외';
+  // 못 보냄 comes before everything a kept run says, also before 랭킹 집계 and on the mock.
+  expect(note(run({ sent: 'failed', ranked: true }))).toContain(FAILED);
+  expect(note(run({ sent: 'failed', unverifiedWhy: 'version' }), true)).toContain(FAILED);
+  // 보내지 않음 only on the real build: the mock never sends, and keeps its sentences.
+  expect(note(run({ sent: 'no', ranked: true }), true)).toContain(NOT_SENT);
+  expect(note(run({ sent: 'no', ranked: true }))).toContain('저장했습니다 · 표준 모드 · 일일 시드: 랭킹 집계');
+  expect(note(run({ sent: 'no', ranked: true }))).not.toContain(NOT_SENT);
+  // A 훈련 or 연습 run keeps its sentence even when the server also refused it.
+  expect(note(run({ unverifiedWhy: 'replay', dailyOk: false }, { mode: 'training' }), true)).toContain('저장했습니다 · 훈련 모드를 썼으므로 랭킹에서는 제외');
+  expect(note(run({ unverifiedWhy: 'replay', dailyOk: false }, { seedKind: 'practice' }), true)).toContain('저장했습니다 · 연습 시드: 랭킹에서는 제외');
+  // 검증 안 됨 before 일일 판정.
+  expect(note(run({ unverifiedWhy: 'mismatch', dailyOk: false }), true)).toContain(UNVERIFIED);
+  expect(note(run({ dailyOk: false }), true)).toContain(NOT_DAILY);
+  expect(note(run({ dailyOk: false }), true)).not.toContain(UNVERIFIED);
+});
+
+test('사후강평: 검증 안 된 이유 한 줄은 저장 줄 바로 아래, 판의 갈래와 무관하게', () => {
+  const g = oneMission();
+  const s = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
+  const kept = { ...s, createdAt: '2026-11-07T00:00:00.000Z', ranked: false, dailyOk: true, unverifiedWhy: null, sent: 'yes' } satisfies StoredRun;
+  const after = (saved: StoredRun) => {
+    const lines = text(view(g.sim, saved, undefined, true));
+    return lines[lines.findIndex((l) => l.startsWith('기록 — ')) + 2];
+  };
+  const VERSION = '앱과 서버의 버전이 달라 이 판은 검증되지 않았습니다. 새로 고침하면 다음 판부터 검증됩니다.';
+  expect(after({ ...kept, unverifiedWhy: 'version' })).toBe(VERSION);
+  expect(after({ ...kept, unverifiedWhy: 'replay' })).toBe('서버가 다시 돌린 결과가 이 판과 달라 검증되지 않았습니다. (replay)');
+  expect(after({ ...kept, unverifiedWhy: 'mismatch' })).toBe('서버가 다시 돌린 결과가 이 판과 달라 검증되지 않았습니다. (mismatch)');
+  expect(after({ ...kept, unverifiedWhy: 'version', record: { ...kept.record, mode: 'training' } })).toBe(VERSION);
+  // A verified run has no such line: the metrics table follows the saved line.
+  expect(after(kept)).toBe('항목 | 값 |');
+});
+
+test('사후강평: 다시 보내기는 못 보낸 판에만 있고 누르면 onResend를 부른다', () => {
+  const g = oneMission();
+  const s = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
+  const kept = { ...s, createdAt: '2026-11-07T00:00:00.000Z', ranked: false, dailyOk: true, unverifiedWhy: null, sent: 'yes' } satisfies StoredRun;
+  const onResend = vi.fn();
+  const props = { state: g.sim.state, record: g.sim.record(), grid: flatTerrain().grid, callsign: '참새12', briefing: BASE.briefing, remote: true, onResend };
+  const resend = (saved: StoredRun | 'pending' | 'failed') => findButtons(Debrief({ ...props, saved })).filter((b) => renderToStaticMarkup(b).includes('다시 보내기'));
+  const [button] = resend({ ...kept, sent: 'failed' });
+  expect(button).toBeDefined();
+  button!.props.onClick?.();
+  expect(onResend).toHaveBeenCalledTimes(1);
+  expect(resend({ ...kept, sent: 'yes' })).toEqual([]);
+  expect(resend({ ...kept, sent: 'no' })).toEqual([]);
+  expect(resend('pending')).toEqual([]);
+  expect(resend('failed')).toEqual([]);
+  expect(renderToStaticMarkup(<Debrief {...props} saved="pending" />)).toContain('저장 중…');
 });
 
 test('실전: 강평의 실전 한 줄 — 쓴 레이저·틀린 복창·적 포병 사격·진지 변환을 그 판에서 일어난 대로 세고 훈련·표준 판에는 없다', async () => {

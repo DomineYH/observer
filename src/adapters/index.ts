@@ -66,7 +66,7 @@ export interface Listening {
 }
 
 /** Why 계정 refuses a callsign. */
-export type CallsignRejection = 'format' | 'reserved' | 'taken';
+export type CallsignRejection = 'format' | 'reserved' | 'taken' | 'unavailable';
 
 /** 계정: this browser's anonymous user and callsign. Async, so a real service plugs in without changing callers. */
 export interface Account {
@@ -94,11 +94,32 @@ export interface Submission {
   replay: ReplayData;
 }
 
+/** The 재생 자료 without its 입력 기록: what a kept run gives back. */
+export type ReplayHeader = Omit<ReplayData, 'inputs'>;
+export const headerOf = (replay: ReplayHeader & { inputs?: unknown }): ReplayHeader => {
+  const header = { ...replay };
+  delete header.inputs;
+  return header;
+};
+/** Why the server kept a run as 미검증. */
+export type UnverifiedWhy = 'version' | 'replay' | 'mismatch';
+
 /** A submission as kept: the archive stamps the time and decides whether it is ranked. */
-export interface StoredRun extends Submission {
+export interface StoredRun {
+  callsign: string;
+  record: GameRecord;
+  missions: MissionSummary[];
+  replay: ReplayHeader;
   createdAt: string;
   ranked: boolean;
+  /** 일일 판정. */
+  dailyOk: boolean;
+  /** null: 검증된 기록, or a run the server did not see. */
+  unverifiedWhy: UnverifiedWhy | null;
+  sent: 'yes' | 'no' | 'failed';
 }
+/** The server's reply to a submission: the kept row. `sent` is the browser's knowledge, so it is not in it. */
+export type SubmitReply = Omit<StoredRun, 'sent'>;
 
 export type Board = 'total' | 'time' | 'rounds' | 'accuracy';
 /** The modes a ranked run ends in: a 보드 is one of these, a scenario id and a Board (ADR 0021). */
@@ -115,8 +136,9 @@ export interface RankRow {
 export interface RecordArchive {
   submit(s: Submission): Promise<StoredRun>;
   /** One board's ranked runs and the fake rows: the best one per callsign, best first, at most 20. The scenario is the
-   * 재생 자료 header's id, the mode the 판 기록's; versions are not looked at. */
-  board(mode: RankedMode, scenario: string, b: Board): Promise<RankRow[]>;
+   * 재생 자료 header's id, the mode the 판 기록's; versions are not looked at. With `day` (a seed date, YYYYMMDD) the
+   * 일일 보드: that day's runs only; without it 전체 기간. */
+  board(mode: RankedMode, scenario: string, b: Board, day?: number): Promise<RankRow[]>;
   /** This browser's runs, newest first. */
   mine(): Promise<StoredRun[]>;
 }

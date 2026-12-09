@@ -1,17 +1,66 @@
-import { expect, test } from 'vitest';
-import type { TerrainData } from '@sim';
+import { expect, test, vi } from 'vitest';
+import { validateReplay, type GameRecord, type TerrainData } from '@sim';
 import { TerrainLoadError, TERRAIN_FAILURES, VoiceInputError, type TerrainFailure, type TerrainSource } from '@adapters/index';
 import { mockTerrain } from '@adapters/mock/terrain';
 import { flatTerrain } from '../../tests/acceptance/terrain';
+import { replayData } from '../../tests/acceptance/init';
+import { memoryStorage } from '../../tests/acceptance/storage';
 import { BASE, BASE_SCENARIO, BRIEFING } from '@content/scenarios/base';
 import { BASE_MUNGYEONG } from '@content/scenarios/base-mungyeong';
-import { loadTerrain, placementOf, selectBackend, terrainSourceOf, voiceCreditsOf, voiceInputOf, type BootScreen } from './backend';
+import { loadTerrain, placementOf, remoteOf, selectBackend, servicesOf, terrainSourceOf, voiceCreditsOf, voiceInputOf, type BootScreen } from './backend';
 
 test('조립 지점: real을 받는다', () => {
   expect(selectBackend(undefined)).toBe('mock');
   expect(selectBackend('mock')).toBe('mock');
   expect(selectBackend('real')).toBe('real');
   for (const value of ['MOCK', 'REAL', '', 'x']) expect(() => selectBackend(value), value).toThrow(/VITE_OBSERVER_BACKEND/);
+});
+
+test('조립 지점: 쌍 규칙', () => {
+  const URL = 'https://x.supabase.co';
+  const KEY = 'sb_publishable_x';
+  expect(remoteOf({ url: URL, key: KEY })).toBe(true);
+  for (const [url, key] of [[URL, undefined], [undefined, KEY], [undefined, undefined], [URL, ''], ['', KEY], ['', '']])
+    expect(remoteOf({ url, key }), `${url} ${key}`).toBe(false);
+});
+
+test('조립 지점: 계정·기록 보관소는 쌍이 있을 때만 실제', async () => {
+  // Nothing here reaches a server: the real 계정 has no session, and a run under the placeholder is not sent.
+  const URL = 'http://127.0.0.1:9';
+  const KEY = 'sb_publishable_x';
+  const isReplay = (x: unknown) => validateReplay(x).ok;
+  const unnamed = { callsign: '갈매기', record: { seedKind: 'practice', mode: 'standard' } as GameRecord, missions: [], replay: replayData([]) };
+  const pick = async (env: { url?: string; key?: string }) => {
+    const storage = memoryStorage();
+    storage.setItem('observer.callsign', JSON.stringify('참새12')); // the mock 계정's
+    const { account, archive } = await servicesOf({ url: env.url, key: env.key }, storage, isReplay);
+    await archive.submit(unnamed);
+    // Each pair keeps to its own keys (#256 §4).
+    const keys = [...storage.items.keys()].sort();
+    const callsign = await account.callsign();
+    if (callsign === null && keys.join() === 'observer.callsign,observer.runs.local') return 'real';
+    if (callsign === '참새12' && keys.join() === 'observer.callsign,observer.runs') return 'mock';
+    return `${callsign} ${keys.join()}`;
+  };
+  // A build without the pair is mock whatever it is handed: that is what lets the bundler drop the real adapters.
+  expect(await pick({ url: URL, key: KEY })).toBe('mock');
+  vi.stubEnv('VITE_SUPABASE_URL', URL);
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', KEY);
+  const fetched = vi.spyOn(globalThis, 'fetch');
+  try {
+    expect(await pick({ url: URL, key: KEY })).toBe('real');
+    for (const [url, key] of [[URL, undefined], [undefined, KEY], [undefined, undefined], [URL, ''], ['', KEY]])
+      expect(await pick({ url, key }), `${url} ${key}`).toBe('mock');
+    expect(fetched).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    fetched.mockRestore();
+  }
+  // Without browser storage: the callsign lives for the page, and a run that cannot be kept is the 저장 실패.
+  const { account, archive } = await servicesOf({ url: undefined, key: undefined }, null, isReplay);
+  expect(await account.claim('참새12')).toEqual({ ok: true, callsign: '참새12' });
+  expect(await account.callsign()).toBe('참새12');
+  await expect(archive.submit(unnamed)).rejects.toThrow();
 });
 
 test('조립 지점: real은 문경 지형 원천', () => {
