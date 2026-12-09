@@ -5,13 +5,21 @@ import { mockTerrain } from '@adapters/mock/terrain';
 import { flatTerrain } from '../../tests/acceptance/terrain';
 import { BASE, BASE_SCENARIO, BRIEFING } from '@content/scenarios/base';
 import { BASE_MUNGYEONG } from '@content/scenarios/base-mungyeong';
-import { loadTerrain, placementOf, selectBackend, terrainSourceOf, voiceCreditsOf, voiceInputOf, type BootScreen } from './backend';
+import { loadTerrain, placementOf, remoteOf, selectBackend, terrainSourceOf, voiceCreditsOf, voiceInputOf, type BootScreen } from './backend';
 
 test('조립 지점: real을 받는다', () => {
   expect(selectBackend(undefined)).toBe('mock');
   expect(selectBackend('mock')).toBe('mock');
   expect(selectBackend('real')).toBe('real');
   for (const value of ['MOCK', 'REAL', '', 'x']) expect(() => selectBackend(value), value).toThrow(/VITE_OBSERVER_BACKEND/);
+});
+
+test('조립 지점: 쌍 규칙', () => {
+  const URL = 'https://x.supabase.co';
+  const KEY = 'sb_publishable_x';
+  expect(remoteOf({ url: URL, key: KEY })).toBe(true);
+  for (const [url, key] of [[URL, undefined], [undefined, KEY], [undefined, undefined], [URL, ''], ['', KEY], ['', '']])
+    expect(remoteOf({ url, key }), `${url} ${key}`).toBe(false);
 });
 
 test('조립 지점: real은 문경 지형 원천', () => {
