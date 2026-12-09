@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { validateReplay, type GameRecord } from '@sim';
+import { ARCHIVE_CASES } from '../archiveCases';
 import type { StoredRun, Submission } from '../index';
 import { replayData } from '../../../tests/acceptance/init';
 import { memoryRemote } from '../../../tests/acceptance/memoryRemote';
@@ -219,4 +220,8 @@ test('실제 보관소: 보드 읽기는 8초까지', async () => {
     await vi.advanceTimersByTimeAsync(8000);
     expect(await board, String(ms)).toHaveLength(n);
   }
+});
+
+test('기록 보관소 계약 사례: 메모리 Remote 위의 실제 보관소', async () => {
+  for (const c of ARCHIVE_CASES) expect(await c.act(named().archive, run()), c.name).toEqual(c.want);
 });
