@@ -71,6 +71,9 @@ const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is Stored =>
   (r.dailyOk === undefined || flag(r.dailyOk)) &&
   (r.unverifiedWhy === undefined || isWhy(r.unverifiedWhy)) &&
   (r.sent === undefined || oneOf('yes', 'no', 'failed')(r.sent));
+/** 랭킹 자격 (PRD 10.2, ADR 0021): 일일 시드 ended in 표준 or 실전, read off the record itself. */
+const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
+const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
 /** The 재생 자료 without its 입력 기록. */
 const headerOf = (replay: ReplayHeader & { inputs?: unknown }): ReplayHeader => {
   const header = { ...replay };
@@ -123,10 +126,6 @@ export function browserRuns(storage: Pick<Storage, 'getItem' | 'setItem'>, key: 
     },
   };
 }
-
-/** 랭킹 자격 (PRD 10.2, ADR 0021): 일일 시드 ended in 표준 or 실전, read off the record itself. */
-const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
-const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
 
 export function mockArchive(storage: Pick<Storage, 'getItem' | 'setItem'>, isReplay: (x: unknown) => boolean): RecordArchive {
   const { load, save } = browserRuns(storage, KEY, isReplay);
