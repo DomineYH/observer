@@ -3,6 +3,7 @@
 import type { Input, Point, ReadonlySimState, RecordedInput, TerrainData } from '@sim';
 import type { TutorialSetup, TutorialTab } from '@content/tutorial';
 import type { TutorialEntryState } from '@ui/TutorialEntry';
+import type { TargetWorld } from '@ui/tutorialOverlay';
 import { advanceTutorial, createTutorialProgress, type TutorialProgress, type TutorialUiState, type TutorialView } from './tutorial';
 import {
   createTutorialResetState,
@@ -44,7 +45,7 @@ export interface TutorialController {
   dismissEntry(): void;
   startHref(search: string): string;
   exit(): void;
-  targetWorld(state: ReadonlySimState): Point | null;
+  targetWorld(state: ReadonlySimState): TargetWorld | null;
   lastImpactWorld(state: ReadonlySimState): Point | null;
 }
 
@@ -152,14 +153,14 @@ export function createTutorialController(opts: TutorialControllerOptions): Tutor
       const p = state.platoons[0];
       if (!p) return null;
       // 식별 takes only a seen member near the press, and on real terrain the seen ones can stray 5–15 mils off the
-      // platoon's centre (#243): ring the seen member nearest that centre, else the centre itself.
+      // platoon's centre (#243): ring the seen member nearest that centre, else the centre itself, marked unseen.
       let at: Point = p;
       let best = Infinity;
       for (const m of p.members) {
         const d = (m.x - p.x) ** 2 + (m.y - p.y) ** 2;
         if (m.vis && d < best) [at, best] = [m, d];
       }
-      return { x: at.x, y: at.y };
+      return { x: at.x, y: at.y, seen: best < Infinity };
     },
     lastImpactWorld(state) {
       const imp = state.missions.at(-1)?.impacts.at(-1);

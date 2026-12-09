@@ -27,6 +27,9 @@ export type HighlightGeometry =
   | { kind: 'arrow'; dir: ArrowDir; canvasRect: ScreenRect; rect: ScreenRect; label: string; clip?: ScreenRect }
   | { kind: 'none' };
 
+/** The 적 보병 ring's point, and whether it is on a seen member (else the platoon's centre, nobody seen). */
+export type TargetWorld = Point & { seen: boolean };
+
 export interface ResolveInputs {
   domRect: (key: HighlightAnchor) => ScreenRect | null;
   mapCanvasRect: ScreenRect | null;
@@ -35,7 +38,7 @@ export interface ResolveInputs {
   mapView: MapView | null;
   viewShown: ViewShown | null;
   plannedOp: Point;
-  targetWorld: Point | null;
+  targetWorld: TargetWorld | null;
   lastImpactWorld: Point | null;
 }
 
@@ -178,6 +181,8 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
   const pr = project(shown.geom, targetEye);
   const bufH = Math.round((shown.w * 9) / 16);
   if (pr && pr.sx >= 0 && pr.sx <= shown.w && pr.sy >= 0 && pr.sy <= bufH) {
+    // 식별 takes only a seen member: nobody seen, nothing to ring where the player looks (#243).
+    if (target.at === 'target' && !inputs.targetWorld?.seen) return { kind: 'none' };
     const cx = canvas.x + (pr.sx / shown.w) * canvas.w;
     const cy = canvas.y + (pr.sy / bufH) * canvas.h;
     return {

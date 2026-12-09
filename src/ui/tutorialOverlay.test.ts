@@ -47,7 +47,7 @@ function makeInputs(overrides: Partial<ResolveInputs> = {}, rects: Partial<Recor
     mapView: FULL_VIEW,
     viewShown: viewAt({ x: 320, y: 100 }, 0),
     plannedOp: { x: 320, y: 320 },
-    targetWorld: { x: 320, y: 500 },
+    targetWorld: { x: 320, y: 500, seen: true },
     lastImpactWorld: { x: 340, y: 500 },
     ...overrides,
   };
@@ -187,26 +187,26 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
   test('view-point 대상: 시야각 밖이거나 카메라 뒤면 짧은 회전 방향의 좌/우 화살표로 해석한다', () => {
     const op = { x: 320, y: 320 };
     // Observer looking north (h=0): east target -> turn right; west target -> turn left.
-    const right = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 600, y: 320 } }));
+    const right = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 600, y: 320, seen: true } }));
     expect(right).toMatchObject({ kind: 'arrow', dir: 'right', canvasRect: VIEW_RECT });
     if (right.kind === 'arrow') expect(right.label).toContain('오른쪽');
 
-    const left = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 40, y: 320 } }));
+    const left = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 40, y: 320, seen: true } }));
     expect(left).toMatchObject({ kind: 'arrow', dir: 'left', canvasRect: VIEW_RECT });
     if (left.kind === 'arrow') expect(left.label).toContain('왼쪽');
 
     // Behind camera (south-east at bearing 2400 -> turn right; south-west at bearing 4000 -> turn left).
-    const behindRight = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 520, y: 120 } }));
+    const behindRight = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 520, y: 120, seen: true } }));
     expect(behindRight).toMatchObject({ kind: 'arrow', dir: 'right' });
-    const behindLeft = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 120, y: 120 } }));
+    const behindLeft = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 120, y: 120, seen: true } }));
     expect(behindLeft).toMatchObject({ kind: 'arrow', dir: 'left' });
 
     // Wrap-around across 0/6400 mils: h=6200 looking slightly west of north, target north-east (bearing 800, +1000 mils > half-FOV 533) -> turn right.
-    const wrapRight = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 6200), targetWorld: { x: 520, y: 520 } }));
+    const wrapRight = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 6200), targetWorld: { x: 520, y: 520, seen: true } }));
     expect(wrapRight).toMatchObject({ kind: 'arrow', dir: 'right' });
 
     // Wrap-around the other way: h=200 looking slightly east of north, target north-west (bearing 5600, -1000 mils) -> turn left.
-    const wrapLeft = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 200), targetWorld: { x: 120, y: 520 } }));
+    const wrapLeft = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 200), targetWorld: { x: 120, y: 520, seen: true } }));
     expect(wrapLeft).toMatchObject({ kind: 'arrow', dir: 'left' });
   });
 
@@ -217,6 +217,9 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
       rect: VIEW_RECT,
     });
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ targetWorld: null }))).toEqual({ kind: 'none' });
+    // Nobody seen (#243): no ring to press where the player looks, but still the way to turn.
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ targetWorld: { x: 320, y: 500, seen: false } }))).toEqual({ kind: 'none' });
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt({ x: 320, y: 320 }, 0), targetWorld: { x: 600, y: 320, seen: false } }))).toMatchObject({ kind: 'arrow', dir: 'right' });
     expect(resolveHighlight({ kind: 'view-point', at: 'last-impact' }, makeInputs({ lastImpactWorld: null }))).toEqual({ kind: 'none' });
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewCanvasRect: null }))).toEqual({ kind: 'none' });
 
@@ -226,14 +229,14 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
       w: 480,
       geom: { eye: eyeAt(TERRAIN, op), h: 0, focal: 240, cx: 240, hor: 135 },
     };
-    const onRightEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x + 200, y: op.y + 200 } }));
+    const onRightEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x + 200, y: op.y + 200, seen: true } }));
     expect(onRightEdge.kind).toBe('circle');
-    const pastRightEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x + 201, y: op.y + 200 } }));
+    const pastRightEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x + 201, y: op.y + 200, seen: true } }));
     expect(pastRightEdge).toMatchObject({ kind: 'arrow', dir: 'right' });
 
-    const onLeftEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x - 200, y: op.y + 200 } }));
+    const onLeftEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x - 200, y: op.y + 200, seen: true } }));
     expect(onLeftEdge.kind).toBe('circle');
-    const pastLeftEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x - 201, y: op.y + 200 } }));
+    const pastLeftEdge = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: exactShown, targetWorld: { x: op.x - 201, y: op.y + 200, seen: true } }));
     expect(pastLeftEdge).toMatchObject({ kind: 'arrow', dir: 'left' });
 
     // Zero-width guard boundary (lock shown.w <= 0 vs < 0): w === 0 falls back to canvas box without NaN; w === 1 projects normally.
@@ -249,11 +252,11 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
       w: 1,
       geom: { eye: eyeAt(TERRAIN, op), h: 0, focal: 1, cx: 0.5, hor: 0.5 },
     };
-    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: onePxShown, targetWorld: { x: op.x, y: op.y + 200 } })).kind).toBe('circle');
+    expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: onePxShown, targetWorld: { x: op.x, y: op.y + 200, seen: true } })).kind).toBe('circle');
 
     // Exact vertical FOV boundary (lock pr.sy >= 0 and pr.sy <= bufH where bufH = 270):
     // When azimuth is already in frame (lat = 0, sx = 240), pitch-only loss produces up/down arrows instead of a horizontal one.
-    const straightAhead = { x: op.x, y: op.y + 200 };
+    const straightAhead = { x: op.x, y: op.y + 200, seen: true };
     const shownAtHor = (hor: number): ViewShown => ({ w: 480, geom: { ...exactShown.geom, hor } });
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(0), targetWorld: straightAhead })).kind).toBe('circle');
     const above = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: straightAhead }));
@@ -266,7 +269,7 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
 
     // When both azimuth and pitch are out of frame, horizontal turn still leads.
     expect(
-      resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: { x: op.x + 201, y: op.y + 200 } })),
+      resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: { x: op.x + 201, y: op.y + 200, seen: true } })),
     ).toMatchObject({ kind: 'arrow', dir: 'right' });
   });
 

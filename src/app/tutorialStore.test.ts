@@ -287,6 +287,7 @@ describe('튜토리얼 부팅·인페이지 다시 하기·자동 일시정지 �
     expect(tut.targetWorld(reset1!.game.sim.state)).toEqual({
       x: reset1!.game.sim.state.platoons[0]!.x,
       y: reset1!.game.sim.state.platoons[0]!.y,
+      seen: false,
     });
     expect(tut.lastImpactWorld(reset1!.game.sim.state)).toBeNull();
 
