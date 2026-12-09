@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest';
 import { createSim, validateReplay, type GameRecord, type ReplayData } from '@sim';
 import { submissionOf } from '@app/records';
-import type { Board, RankedMode, Submission } from '../index';
+import type { Board, RankedMode, StoredRun, Submission } from '../index';
 import { replayData } from '../../../tests/acceptance/init';
 import { memoryStorage } from '../../../tests/acceptance/storage';
 import { NO_ENEMY, oneMission } from '../../../tests/acceptance/session';
 import { combatInit, init, START } from '../../../tests/acceptance/init';
 import { RESERVED } from '../callsign';
-import { mockArchive } from './records';
+import { browserRuns, mockArchive } from './records';
 
 /** The sim's own format check, as the app passes it in. */
 const isReplay = (x: unknown) => validateReplay(x).ok;
@@ -24,8 +24,13 @@ const run = (callsign: string, record: Partial<GameRecord> = {}): Submission => 
   missions: [],
   replay: replayData([]),
 });
-/** A run as the archive keeps it, with its own time. */
+/** A run as the archive kept it before M6 (six keys, the whole 재생 자료), with its own time. */
 const stored = (callsign: string, record: Partial<GameRecord>, createdAt: string, ranked = true) => ({ ...run(callsign, record), createdAt, ranked });
+/** How such a run reads now: the 재생 자료 header only, a daily run passing the 일일 판정, unverified by no one, not sent. */
+const asKept = ({ replay: { inputs, ...header }, ...row }: ReturnType<typeof stored>, dailyOk: boolean): StoredRun => {
+  void inputs;
+  return { ...row, replay: header, dailyOk, unverifiedWhy: null, sent: 'no' };
+};
 const seeded = (runs: unknown[]) => {
   const storage = memoryStorage();
   storage.setItem('observer.runs', JSON.stringify(runs));
@@ -208,9 +213,14 @@ test('F-31: 제출한 기록이 랭킹에 보인다 — 저장된 기록의 모�
     { ...good, replay: { ...good.replay, format: 2 } },
     { ...good, replay: { ...good.replay, seedKind: 'custom' } },
     { ...good, replay: { ...good.replay, inputs: [{ t: 0, a: 'start', v: ['x'] }] } },
+    // The fields M6 added: absent on a pre-M6 row, of their type when there.
+    { ...asKept(good, true), dailyOk: 'yes' },
+    { ...asKept(good, true), unverifiedWhy: 'late' },
+    { ...asKept(good, true), sent: true },
+    { ...asKept(good, true), replay: { ...asKept(good, true).replay, seedKind: 'custom' } },
   ];
   const archive = seeded([...bad, good]);
-  expect(await archive.mine()).toEqual([good]);
+  expect(await archive.mine()).toEqual([asKept(good, true)]);
   for (const b of BOARDS) expect((await archive.board('standard', 'base', b)).filter((r) => !r.fake).map((r) => r.callsign)).toEqual(['<b>x</b>']);
   // A new submission keeps the valid runs and drops the rest from storage.
   await archive.submit(run('참새12'));
@@ -226,7 +236,7 @@ test('F-31: 제출한 기록이 랭킹에 보인다 — 시뮬레이션에서 �
   const kept = await mockArchive(storage, isReplay).submit(submission);
   // Read back from storage by a new archive: the same run, replay and 임무 요약 included.
   expect(await mockArchive(storage, isReplay).mine()).toEqual([kept]);
-  expect(validateReplay((await mockArchive(storage, isReplay).mine())[0]!.replay).ok).toBe(true);
+  expect(validateReplay({ ...(await mockArchive(storage, isReplay).mine())[0]!.replay, inputs: [] }).ok).toBe(true);
   // The next save keeps it as it was.
   await mockArchive(storage, isReplay).submit(run('참새34'));
   expect((await mockArchive(storage, isReplay).mine())[1]).toEqual(kept);
@@ -240,7 +250,7 @@ test('F-31: 제출한 기록이 랭킹에 보인다 — 문자열이 아닌 보�
     const bad = { ...stored('참새78', {}, '2026-11-02T09:00:00.000Z'), missions: [{ ...MISSION, report }] };
     storage.setItem('observer.runs', JSON.stringify([good, bad]));
     const archive = mockArchive(storage, isReplay);
-    expect(await archive.mine()).toEqual([good]);
+    expect(await archive.mine()).toEqual([asKept(good, true)]);
     await archive.submit(run('참새12'));
     expect((JSON.parse(storage.getItem('observer.runs')!) as { callsign: string }[]).map((r) => r.callsign)).toEqual(['참새56', '참새12']);
   }
@@ -256,7 +266,7 @@ test('F-31: 제출한 기록이 랭킹에 보인다 — 검사 중에 던지는 
     return isReplay(x);
   };
   const archive = mockArchive(storage, throwsOnOdd);
-  expect(await archive.mine()).toEqual([good]);
+  expect(await archive.mine()).toEqual([asKept(good, true)]);
   await archive.submit(run('참새12'));
   expect((JSON.parse(storage.getItem('observer.runs')!) as { callsign: string }[]).map((r) => r.callsign)).toEqual(['참새56', '참새12']);
 });
@@ -327,7 +337,7 @@ test('랭킹: 판 기록은 23개 항목이고 시나리오와 포가 없다', a
     await archive.submit({ ...run('참새12'), record });
   }
   expect((await archive.mine()).map((r) => r.record.mode)).toEqual(['combat', 'standard']);
-  const ROW = ['callsign', 'record', 'missions', 'replay', 'createdAt', 'ranked'];
+  const ROW = ['callsign', 'record', 'missions', 'replay', 'createdAt', 'ranked', 'dailyOk', 'unverifiedWhy', 'sent'];
   for (const r of await archive.mine()) expect(Object.keys(r).sort()).toEqual([...ROW].sort());
   for (const r of JSON.parse(storage.getItem('observer.runs')!) as object[]) expect(Object.keys(r).sort()).toEqual([...ROW].sort());
 });
@@ -345,4 +355,40 @@ test('랭킹: 가짜 순위 행은 표준 모드의 기본 시나리오 보드�
   await archive.submit(run('실전둘', { mode: 'combat', score: 900 }));
   expect((await archive.board('combat', 'base', 'total')).map((r) => [r.callsign, r.fake])).toEqual([['실전둘', false], ['실전병', false]]);
   expect(await fakes('standard', 'base', 'total')).toBe(12);
+});
+
+test('기록 보관소: 제출하면 재생 자료 머리와 새 상태 값이 돌아온다', async () => {
+  const storage = memoryStorage();
+  const archive = mockArchive(storage, isReplay);
+  const daily = await archive.submit(run('참새12'));
+  const practice = await archive.submit(run('연습생', { seedKind: 'practice' }));
+  expect('inputs' in daily.replay).toBe(false);
+  expect(daily).toMatchObject({ dailyOk: true, unverifiedWhy: null, sent: 'no' });
+  expect(practice).toMatchObject({ dailyOk: false, unverifiedWhy: null, sent: 'no' });
+  expect(await archive.mine()).toEqual([practice, daily]);
+  // The 입력 기록 is not kept.
+  for (const r of JSON.parse(storage.getItem('observer.runs')!) as object[]) expect(r).not.toHaveProperty('replay.inputs');
+});
+
+test('기록 보관소: 예전에 저장한 기록도 읽고, 다음 저장 때 새 모양으로 쓴다', async () => {
+  const daily = stored('참새56', {}, '2026-11-01T09:00:00.000Z', true);
+  const practice = stored('연습생', { seedKind: 'practice' }, '2026-11-02T09:00:00.000Z', false);
+  const storage = memoryStorage();
+  storage.setItem('observer.runs', JSON.stringify([daily, practice]));
+  const archive = mockArchive(storage, isReplay);
+  expect(await archive.mine()).toEqual([asKept(practice, false), asKept(daily, true)]);
+  await archive.submit(run('참새12'));
+  const raw = JSON.parse(storage.getItem('observer.runs')!) as StoredRun[];
+  expect(raw.slice(0, 2)).toEqual([asKept(daily, true), asKept(practice, false)]);
+});
+
+test('기록 보관소: 다른 키의 기록은 서로 보지 않는다', async () => {
+  const storage = memoryStorage();
+  await mockArchive(storage, isReplay).submit(run('참새12'));
+  const local = browserRuns(storage, 'observer.runs.local', isReplay);
+  expect(local.load()).toEqual([]);
+  const kept = (await mockArchive(storage, isReplay).mine())[0]!;
+  local.save([{ ...kept, callsign: '다른키' }]);
+  expect(local.load().map((r) => r.callsign)).toEqual(['다른키']);
+  expect((await mockArchive(storage, isReplay).mine()).map((r) => r.callsign)).toEqual(['참새12']);
 });
