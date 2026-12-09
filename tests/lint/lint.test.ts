@@ -109,6 +109,13 @@ describe('린트', () => {
       ['src/content/__probe__.ts', "import { useState } from 'react';"],
       ['src/adapters/__probe__.ts', "import { readFile } from 'node:fs';"],
       ['src/adapters/mock/terrain/__probe__.ts', "import { next } from '@sim/rng';"],
+      // The server function: no screen, no drawing, of the assembly point only the seed rules, of the mocks only the weather.
+      ['src/server/__probe__.ts', "import { x } from '@ui/x';"],
+      ['src/server/__probe__.ts', "import { x } from '@render/x';"],
+      ['src/server/__probe__.ts', "import { x } from '@app/main';"],
+      ['src/server/__probe__.ts', "import { x } from '@app/seeds';"],
+      ['src/server/__probe__.ts', "import { x } from '@adapters/mock/account';"],
+      ['src/server/__probe__.ts', "import { x } from '../app/seed';"],
     ];
     for (const [file, code] of forbidden) {
       expect(await rulesFor(file, code), `${file}: ${code}`).toContain('@typescript-eslint/no-restricted-imports');
@@ -123,6 +130,7 @@ describe('린트', () => {
       ['src/sim/sub/deep/__probe__.ts', "import { next } from '../../rng'; export { next };"],
       ['src/ui/__probe__.ts', "import type { Sim } from '@sim'; import { x } from '@render/x'; import { y } from '@content/y'; import type { Account } from '@adapters/account'; import { useState } from 'react'; export { x, y, useState }; export type { Sim, Account };"],
       ['src/app/__probe__.ts', "import { a } from '@adapters/mock/account'; import { b } from '@ui/b'; import { c } from '@sim'; export { a, b, c };"],
+      ['src/server/__probe__.ts', "import { a } from '@sim'; import { b } from '@content/lookup'; import { c } from '@adapters/runFormat'; import { d } from '@app/seed'; import { e } from '@adapters/mock/weather'; import { f } from './f'; export { a, b, c, d, e, f };"],
     ];
     for (const [file, code] of allowed) expect(await rulesFor(file, code), `${file}: ${code}`).toEqual([]);
   });
