@@ -375,3 +375,25 @@ test('랭킹: 좁은 화면 390 px에서 내 기록 9열의 상태 칸이 창 �
   expect(box.thRight).toBeLessThanOrEqual(box.dialogRight);
   expect(box.tdRight).toBeLessThanOrEqual(box.dialogRight);
 });
+
+test('작전 준비: 호출부호 안내 한 줄을 입력 칸이 가리키고 작전 개시 뒤에는 없다 — 넓은·좁은 화면', async ({ page }) => {
+  const NOTE = '호출부호는 이 브라우저에 묶입니다. 브라우저 데이터를 지우거나 다른 기기를 쓰면 호출부호와 기록을 되찾을 수 없습니다.';
+  await page.goto('/?seed=20261106');
+  const prep = page.getByRole('region', { name: '작전 준비' });
+  const field = page.getByRole('textbox', { name: '호출부호', exact: true });
+  await expect(prep.getByText(NOTE)).toBeVisible();
+  await expect(field).toHaveAccessibleDescription(NOTE);
+  await expect(page.getByRole('status', { name: '연결' })).toHaveText('오프라인');
+  // A narrow screen: the field moves into the 머리띠 메뉴, the notice stays in 작전 준비 and fits the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(prep.getByText(NOTE)).toBeVisible();
+  const right = await prep.getByText(NOTE).evaluate((p) => p.getBoundingClientRect().right);
+  expect(right).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: '메뉴', exact: true }).click();
+  await expect(field).toHaveAccessibleDescription(NOTE);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await prep.getByRole('button', { name: '관측소 점령 · 작전 개시' }).click();
+  await expect(page.getByText(NOTE)).toHaveCount(0);
+  await expect(field).not.toHaveAttribute('aria-describedby');
+});
