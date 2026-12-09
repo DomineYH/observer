@@ -1,8 +1,7 @@
 // 조립 지점: reads the environment, builds the simulation, owns the frame loop and hands panels read-only state.
 import { StrictMode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { underCanopy, validateReplay, type Mode, type ReplayData } from '@sim';
-import type { StoredRun } from '@adapters/index';
+import { underCanopy, validateReplay, type Mode } from '@sim';
 import { mockAccount } from '@adapters/mock/account';
 import { mockArchive } from '@adapters/mock/records';
 import { silentVoice } from '@adapters/mock/voice';
@@ -36,7 +35,7 @@ import { TargetList } from '@ui/TargetList';
 import { TickCounter } from '@ui/TickCounter';
 import { HeadBand, ModeSwitch, pauseCovers, QualityPicker, type Speed } from '@ui/HeadBand';
 import { LowerTabs, type Tab } from '@ui/LowerTabs';
-import { Debrief, type DebriefSaved } from '@ui/Debrief';
+import { Debrief } from '@ui/Debrief';
 import { CallsignForm } from '@ui/CallsignForm';
 import { RankingDialog } from '@ui/Ranking';
 import { TutorialBar } from '@ui/TutorialBar';
@@ -51,6 +50,7 @@ import { newGame, regunned, remade, type Game } from './game';
 import { startLoop, stretchOf, timescaleOf } from './loop';
 import { prepLimit } from './prepLimit';
 import { submissionOf } from './records';
+import { submitEnded, type Ended } from './submit';
 import { chooseSeed, dailyCandidates, dailyScenario, dailySeed, kstDate, placementFor } from './seed';
 import { createTutorialController, memoryFallbackStorage, safeLocalStorage, UNAVAILABLE_STORAGE } from './tutorialController';
 import { isTutorialSearch, tutorialGameInit } from './tutorialStore';
@@ -131,18 +131,12 @@ const claim: typeof account.claim = async (c) => {
   return r;
 };
 // Once the game has ended: its 재생 자료, submitted once with the 판 기록 and 임무 요약; a new object on each change.
-let result: { replay?: ReplayData; saved: DebriefSaved } | null = null;
+let result: Ended | null = null;
 const submitOnEnd = () => {
   if (result || game.sim.state.phase !== 'ended') return;
-  if (isTutorial) {
-    result = { saved: 'tutorial' };
-    return;
-  }
   // the current game: after a weather change its sim, init and 입력 기록 are the new ones
-  const submission = submissionOf(NAMES.callsign, game.sim, game.init, game.session.log);
-  const done = (saved: StoredRun | 'failed') => void (result = { replay: submission.replay, saved });
-  result = { replay: submission.replay, saved: 'pending' };
-  archive.submit(submission).then(done, () => done('failed'));
+  const make = () => submissionOf(NAMES.callsign, game.sim, game.init, game.session.log);
+  submitEnded(isTutorial, make, archive, (r) => (result = r));
 };
 // 음성 출력 is the user's 음성 setting, not the backend variable; browsers without speech synthesis get the 무음 어댑터.
 const audio = webAudio();
