@@ -83,6 +83,16 @@ test('실제 계정: 8초가 지나 unavailable이 된 신청은 호출부호를
   }
 });
 
+test('실제 계정: 세션 찾기가 8초를 넘기면 익명 로그인을 시작하지 않는다', async () => {
+  const { fake, account } = setup();
+  fake.delayMs.userId = 8001;
+  const claim = account.claim('참새12');
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(await claim).toEqual({ ok: false, reason: 'unavailable' });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(fake.calls).toEqual([]);
+});
+
 test('실제 계정: 세션이 없으면 묻지 않고 null', async () => {
   const { fake, storage, account } = setup();
   storage.setItem(SAVED, JSON.stringify('참새12')); // a value from an earlier session does not count without one
