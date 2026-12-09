@@ -16,7 +16,7 @@ const RECORD: Record<keyof GameRecord, (x: unknown) => boolean> = {
   friendlyHits: count, friendlyLosses: count, dangerCloseMissed: count, observerLost: flag, postMoves: count,
   compromised: flag, score: count, mode: oneOf('training', 'standard', 'combat'),
 };
-const RECORD_KEYS = Object.keys(RECORD) as (keyof GameRecord)[];
+export const RECORD_KEYS = Object.keys(RECORD) as (keyof GameRecord)[];
 const EFFECTS: Record<Effect, true> = { destroyed: true, neutralized: true, ineffective: true }; // the compiler keeps it whole
 // 임무 요약, field by field as RECORD.
 const MISSION: Record<keyof MissionSummary, (x: unknown) => boolean> = {
