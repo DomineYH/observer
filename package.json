@@ -19,7 +19,8 @@
     "terrain:fetch": "vitest run --config vitest.terrain-fetch.config.ts",
     "terrain:build": "vitest run --config vitest.terrain-build.config.ts",
     "voice:fetch": "sh scripts/voice-fetch.sh",
-    "voice:check": "vitest run --config vitest.voice-check.config.ts"
+    "voice:check": "vitest run --config vitest.voice-check.config.ts",
+    "deploy:check": "vitest run --config vitest.deploy-check.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
