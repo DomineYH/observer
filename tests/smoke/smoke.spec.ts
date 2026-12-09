@@ -23,6 +23,7 @@ test('스모크: 관측소를 고르고 작전을 개시하면 틱 수가 흐른
   await page.getByRole('button', { name: '랭킹' }).click();
   const ranking = page.getByRole('dialog', { name: '랭킹' });
   await expect(ranking).toBeVisible();
+  await ranking.getByRole('button', { name: '전체 기간', exact: true }).click();
   await expect(ranking.getByRole('row').filter({ hasText: '목업' })).toHaveCount(12);
   await everyControlNamed(page);
   await ranking.getByRole('button', { name: '닫기' }).click();
