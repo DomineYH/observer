@@ -328,3 +328,48 @@ test('랭킹: 일일 보드로 열리고 전체 기간으로 오가며 내 기�
   expect(statuses).toEqual(['—', '랭킹 집계', '랭킹 집계']);
   await everyControlNamed(page);
 });
+
+test('랭킹: 좁은 화면 390 px에서 내 기록 9열의 상태 칸이 창 안에 든다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, [
+    stored('표준병', { seed: 20261106 }, '2026-11-06T01:00:00.000Z'),
+    {
+      ...stored('여덟글자호출부호', { seed: 20261106, seedKind: 'practice', cleared: false, clearTick: null, observerLost: true }, '2026-11-06T02:00:00.000Z'),
+      replay: { ...REPLAY, guns: { id: 'k9', version: 1 } },
+      ranked: false,
+    },
+    {
+      ...stored('검증실패', { seed: 20261106 }, '2026-11-06T03:00:00.000Z'),
+      ranked: false,
+      unverifiedWhy: 'mismatch',
+      sent: 'yes',
+    },
+  ]);
+  await page.goto('/?seed=20261106');
+  await page.getByRole('button', { name: '메뉴', exact: true }).click();
+  await page.getByRole('button', { name: '랭킹' }).click();
+  const dialog = page.getByRole('dialog', { name: '랭킹' });
+  await expect(dialog).toBeVisible();
+  const mineTable = dialog.getByRole('table').nth(1);
+  await expect(mineTable.getByRole('row')).toHaveCount(4);
+
+  const box = await dialog.evaluate((d) => {
+    const dr = d.getBoundingClientRect();
+    const mine = d.querySelectorAll('table')[1]!;
+    const th = mine.querySelector('thead th:last-child')!.getBoundingClientRect();
+    const td = mine.querySelector('tbody tr td:last-child')!.getBoundingClientRect();
+    return {
+      dialogRight: dr.right,
+      clientWidth: d.clientWidth,
+      scrollWidth: d.scrollWidth,
+      thRight: th.right,
+      tdRight: td.right,
+      statusText: mine.querySelector('tbody tr td:last-child')!.textContent,
+    };
+  });
+  expect(box.statusText).toBe('검증 안 됨(mismatch)');
+  expect(box.dialogRight).toBeLessThanOrEqual(390);
+  expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+  expect(box.thRight).toBeLessThanOrEqual(box.dialogRight);
+  expect(box.tdRight).toBeLessThanOrEqual(box.dialogRight);
+});
