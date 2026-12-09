@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
 import { expect, test } from 'vitest';
 import { validateReplay } from '@sim';
-import type { Board, RecordArchive, StoredRun } from '@adapters/index';
+import type { Board, RankRow, RankedMode, RecordArchive, StoredRun } from '@adapters/index';
 import { mockArchive } from '@adapters/mock/records';
 import { submissionOf } from '@app/records';
 import { dailyCandidates } from '@app/seed';
@@ -13,7 +13,7 @@ import { init } from '../../tests/acceptance/init';
 import { NO_ENEMY, oneMission } from '../../tests/acceptance/session';
 import { memoryStorage } from '../../tests/acceptance/storage';
 import { clock } from './clock';
-import { firstMode, Ranking, statusOf, type Period } from './Ranking';
+import { createRankingLoader, firstMode, Ranking, RankingDialog, statusOf, type Period, type RankingState } from './Ranking';
 
 const text = (el: ReactElement) =>
   renderToStaticMarkup(el)
@@ -381,4 +381,154 @@ test('랭킹: 일일·전체 기간 단추, 설명 줄, 예시 안내, 빈 보�
     '—',
     '랭킹 집계',
   ]);
+});
+
+test('랭킹: 창을 먼저 열어 불러오는 중을 보이고, 보드와 내 기록을 함께 부르며 늦게 온 옛 답을 버린다 (#262 §1)', async () => {
+  const g = oneMission();
+  const sub = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
+  const { inputs: _inputs, ...header } = sub.replay;
+  void _inputs;
+  const makeRow = (callsign: string, fake = false): RankRow => ({
+    callsign,
+    fake,
+    createdAt: '2026-11-06T03:00:00.000Z',
+    record: sub.record,
+  });
+  const makeRun = (callsign: string): StoredRun => ({
+    callsign,
+    record: sub.record,
+    missions: sub.missions,
+    replay: header,
+    createdAt: '2026-11-06T03:00:00.000Z',
+    ranked: true,
+    dailyOk: true,
+    unverifiedWhy: null,
+    sent: 'yes',
+  });
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  const events: string[] = [];
+  const boardReqs: { mode: RankedMode; scenario: string; board: Board; day: number | undefined; args: number; settle: (rows: RankRow[]) => void }[] = [];
+  const mineReqs: { settle: (runs: StoredRun[]) => void }[] = [];
+  const archive: RecordArchive = {
+    submit: () => Promise.reject(new Error('unused')),
+    board(...args) {
+      const [mode, scenario, board, day] = args;
+      const d = deferred<RankRow[]>();
+      events.push('board');
+      boardReqs.push({ mode, scenario, board, day, args: args.length, settle: d.resolve });
+      return d.promise;
+    },
+    mine() {
+      const d = deferred<StoredRun[]>();
+      events.push('mine');
+      mineReqs.push({ settle: d.resolve });
+      return d.promise;
+    },
+  };
+
+  const snapshots: RankingState[] = [];
+  const loader = createRankingLoader(archive, 'base', 20261106, (s) => snapshots.push(s));
+
+  // 1. Opening calls showModal first, enters loading immediately, and requests board + mine together before either resolves.
+  const firstOpen = loader.open('standard', () => events.push('showModal'));
+  expect(events).toEqual(['showModal', 'board', 'mine']);
+  expect(boardReqs).toHaveLength(1);
+  expect(mineReqs).toHaveLength(1);
+  expect(boardReqs[0]).toMatchObject({ mode: 'standard', scenario: 'base', board: 'total', day: 20261106, args: 4 });
+  expect(loader.state).toEqual({ period: 'daily', mode: 'standard', scenario: 'base', board: 'total', rows: null, mine: [] });
+  expect(
+    renderToStaticMarkup(
+      <Ranking
+        period={loader.state!.period}
+        onPeriod={() => {}}
+        day={20261106}
+        remote={true}
+        loading={loader.state!.rows === null}
+        board={loader.state!.board}
+        rows={loader.state!.rows ?? []}
+        mine={loader.state!.mine}
+        callsign="참새12"
+        onBoard={() => {}}
+        placements={PLACEMENTS}
+        mode={loader.state!.mode}
+        onMode={() => {}}
+        scenario={loader.state!.scenario}
+        scenarios={[BASE]}
+        onScenario={() => {}}
+      />,
+    ),
+  ).toContain('<p role="status">불러오는 중…</p>');
+
+  // 2. Switch to 전체 기간 before the first answer returns: no day passed; newer resolves first, then stale older answer is discarded.
+  const switchAll = loader.pick({ period: 'all' });
+  expect(boardReqs).toHaveLength(2);
+  expect(mineReqs).toHaveLength(2);
+  expect(boardReqs[1]).toMatchObject({ mode: 'standard', scenario: 'base', board: 'total', day: undefined, args: 3 });
+
+  const allRows = [makeRow('전체병')];
+  const allMine = [makeRun('전체병')];
+  boardReqs[1]!.settle(allRows);
+  mineReqs[1]!.settle(allMine);
+  await switchAll;
+  expect(loader.state).toEqual({ period: 'all', mode: 'standard', scenario: 'base', board: 'total', rows: allRows, mine: allMine });
+  const countAfterNewer = snapshots.length;
+
+  boardReqs[0]!.settle([makeRow('옛일일병')]);
+  mineReqs[0]!.settle([makeRun('옛일일병')]);
+  await firstOpen;
+  expect(loader.state).toEqual({ period: 'all', mode: 'standard', scenario: 'base', board: 'total', rows: allRows, mine: allMine });
+  expect(snapshots).toHaveLength(countAfterNewer);
+
+  // 3. Stale older answer resolving WHILE a newer request is still pending does not overwrite loading state.
+  const pickCombat = loader.pick({ mode: 'combat' });
+  const pickTime = loader.pick({ board: 'time' });
+  expect(loader.state!.rows).toBeNull();
+  boardReqs[2]!.settle([makeRow('옛실전병')]);
+  mineReqs[2]!.settle([makeRun('옛실전병')]);
+  await pickCombat;
+  expect(loader.state).toMatchObject({ period: 'all', mode: 'combat', board: 'time', rows: null });
+  const timeRows = [makeRow('최신시간병')];
+  const timeMine = [makeRun('최신시간병')];
+  boardReqs[3]!.settle(timeRows);
+  mineReqs[3]!.settle(timeMine);
+  await pickTime;
+  expect(loader.state).toMatchObject({ period: 'all', mode: 'combat', board: 'time', rows: timeRows, mine: timeMine });
+
+  // 4. Choosing a non-today scenario on 전체 기간, then switching back to 일일 always asks for today's daily scenario with day.
+  const pickNight = loader.pick({ scenario: 'night' });
+  expect(boardReqs[4]).toMatchObject({ mode: 'combat', scenario: 'night', board: 'time', day: undefined, args: 3 });
+  boardReqs[4]!.settle([]);
+  mineReqs[4]!.settle([]);
+  await pickNight;
+
+  const backDaily = loader.pick({ period: 'daily' });
+  expect(boardReqs[5]).toMatchObject({ mode: 'combat', scenario: 'base', board: 'time', day: 20261106, args: 4 });
+  boardReqs[5]!.settle([]);
+  mineReqs[5]!.settle([]);
+  await backDaily;
+
+  const backAll = loader.pick({ period: 'all' });
+  expect(boardReqs[6]).toMatchObject({ mode: 'combat', scenario: 'night', board: 'time', day: undefined, args: 3 });
+  boardReqs[6]!.settle([]);
+  mineReqs[6]!.settle([]);
+  await backAll;
+
+  // 5. Reopening from a training game resets to daily + standard + today + total.
+  const reopen = loader.open('training', () => {});
+  expect(boardReqs[7]).toMatchObject({ mode: 'standard', scenario: 'base', board: 'total', day: 20261106, args: 4 });
+  boardReqs[7]!.settle([]);
+  mineReqs[7]!.settle([]);
+  await reopen;
+
+  // 6. RankingDialog accepts day and remote props and renders its opener and modal dialog.
+  const dialogHtml = renderToStaticMarkup(
+    <RankingDialog archive={archive} callsign="참새12" mode="combat" today="base" day={20261106} remote={true} scenarios={[BASE]} placements={PLACEMENTS} />,
+  );
+  expect(dialogHtml).toContain('<button type="button">랭킹</button>');
+  expect(dialogHtml).toContain('<dialog aria-labelledby="ranking-title">');
 });
