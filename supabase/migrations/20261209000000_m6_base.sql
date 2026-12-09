@@ -41,3 +41,18 @@ create table public.runs (
 );
 create index runs_board_idx on public.runs (mode, scenario, seed) where ranked;
 create index runs_mine_idx on public.runs (user_id, created_at desc);
+
+-- Who may do what (#251 §2, #252 §4). The browser writes only its own profile; runs are written by the submit function
+-- (secret key, service_role) alone and read by their owner alone, so no one can copy another player's 입력 기록.
+alter table public.profiles enable row level security;
+create policy profiles_read on public.profiles for select to anon, authenticated using (true);
+create policy profiles_insert_own on public.profiles for insert to authenticated
+  with check ((select auth.uid()) = id);
+create policy profiles_update_own on public.profiles for update to authenticated
+  using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+-- RLS does not govern TRUNCATE.
+revoke delete, truncate on public.profiles from anon, authenticated;
+
+alter table public.runs enable row level security;
+create policy runs_read_own on public.runs for select to authenticated using ((select auth.uid()) = user_id);
+revoke insert, update, delete, truncate on public.runs from anon, authenticated;
