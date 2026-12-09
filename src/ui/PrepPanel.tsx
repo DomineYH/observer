@@ -5,6 +5,7 @@ import type { Input, Mode, Point, ReadonlySimState, Scenario, SeedKind, TerrainD
 import type { WeatherPreset } from '@adapters/index';
 import type { Briefing } from '@content/placement';
 import { gridOf, underCanopy } from '@render/mapView';
+import { CALLSIGN_NOTE_ID } from './CallsignForm';
 import { gunChoices, InfoCard, type ScenarioChoice } from './InfoCard';
 import { startInput } from './prep';
 import { gridLabel } from './radio/readings';
@@ -63,6 +64,7 @@ export function PrepPanel({ state, scenario, briefing, terrain, seed, seedKind, 
   return (
     <section aria-label="작전 준비">
       <InfoCard seed={seed} seedKind={seedKind} weather={weather} preset={preset} onPreset={onPreset} scenario={briefing.name} scenarios={scenarios} mode={mode} onMode={onMode} gun={gun} guns={gunChoices(scenario)} onGun={onGun} tutorial={tutorial} />
+      <p id={CALLSIGN_NOTE_ID}>호출부호는 이 브라우저에 묶입니다. 브라우저 데이터를 지우거나 다른 기기를 쓰면 호출부호와 기록을 되찾을 수 없습니다.</p>
       <h2>작전 준비 — 관측소 선정</h2>
       <p>
         <b>적정(첩보)</b> {briefing.enemy}
