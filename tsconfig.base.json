@@ -19,7 +19,8 @@
       "@adapters/*": ["./src/adapters/*"],
       "@render/*": ["./src/render/*"],
       "@ui/*": ["./src/ui/*"],
-      "@app/*": ["./src/app/*"]
+      "@app/*": ["./src/app/*"],
+      "@server/*": ["./src/server/*"]
     }
   }
 }
