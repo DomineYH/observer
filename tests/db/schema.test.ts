@@ -189,3 +189,48 @@ test.for([
   if (ok) await expect(kept).resolves.toBeUndefined();
   else await expect(kept).rejects.toMatchObject({ code: '23514' });
 });
+
+test('사용자를 지우면 프로필과 기록이 따라 지워지고, 호출부호가 풀리고, 보드에서 빠진다', async () => {
+  await scratch(db, async (tx) => {
+    const a = await addPlayer(tx, '참새');
+    const b = await addPlayer(tx, '까마귀');
+    await insertRun(tx, a, { record: { score: 3000 } });
+    const runB = await insertRun(tx, b);
+    await tx.query('delete from auth.users where id = $1', [a]);
+    expect((await tx.query('select id from public.profiles')).rows).toEqual([{ id: b }]);
+    expect((await tx.query('select id from public.runs')).rows).toEqual([{ id: runB }]);
+    await claim(tx, await addUser(tx), '참새');
+    await as(tx, 'anon');
+    expect((await tx.query(`select callsign from public.board_rows('standard', 'base', 'total')`)).rows).toEqual([{ callsign: '까마귀' }]);
+  });
+});
+
+test('정리 함수는 24시간 넘은, 호출부호 없는 익명 사용자만 지운다', async () => {
+  await scratch(db, async (tx) => {
+    const kept = {
+      fresh: await addUser(tx, { age: '24 hours -1 second' }),
+      edge: await addUser(tx, { age: '24 hours' }),
+      named: await addPlayer(tx, '참새'),
+      notAnonymous: await addUser(tx, { anonymous: false, age: '48 hours' }),
+    };
+    await tx.query(`update auth.users set created_at = now() - interval '48 hours' where id = $1`, [kept.named]);
+    const run = await insertRun(tx, kept.named);
+    const old = await addUser(tx, { age: '24 hours 1 second' });
+    const users = async () => (await tx.query<{ id: string }>('select id from auth.users')).rows.map((r) => r.id).sort();
+    expect(await users()).toContain(old);
+    await tx.query('select public.purge_unnamed_users()');
+    expect(await users()).toEqual(Object.values(kept).sort());
+    expect((await tx.query('select id from public.runs')).rows).toEqual([{ id: run }]);
+    await tx.query('select public.purge_unnamed_users()');
+    expect(await users()).toEqual(Object.values(kept).sort());
+  });
+});
+
+test('정리 함수는 definer 함수이고 브라우저 역할은 부르지 못한다', async () => {
+  const { rows } = await db.query(`
+    select p.prosecdef, p.proconfig,
+           has_function_privilege('anon', p.oid, 'execute') as anon,
+           has_function_privilege('authenticated', p.oid, 'execute') as authenticated
+    from pg_proc p where p.oid = 'public.purge_unnamed_users'::regproc`);
+  expect(rows).toEqual([{ prosecdef: true, proconfig: ['search_path=""'], anon: false, authenticated: false }]);
+});
