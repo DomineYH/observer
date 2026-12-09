@@ -8,8 +8,8 @@ import { RECORD_KEYS, isMission, isObject, isRecord } from '@adapters/runFormat'
 import { dailyOk } from './daily';
 import type { RunKind, RunStore, SubmitLog } from './runStore';
 
-/** The largest body read, in bytes (#253 §4). */
-export const MAX_BODY = 2 * 1024 * 1024;
+/** The largest body read, in bytes: #253 §4 raised to 4 MiB by the measured 입력 기록 sizes, under Vercel's 4.5 MB. */
+const MAX_BODY = 4 * 1024 * 1024;
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 3;
 const INT32_MIN = -0x80000000;
