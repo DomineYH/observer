@@ -13,7 +13,7 @@ import { init } from '../../tests/acceptance/init';
 import { NO_ENEMY, oneMission } from '../../tests/acceptance/session';
 import { memoryStorage } from '../../tests/acceptance/storage';
 import { clock } from './clock';
-import { firstMode, Ranking } from './Ranking';
+import { firstMode, Ranking, statusOf } from './Ranking';
 
 const text = (el: ReactElement) =>
   renderToStaticMarkup(el)
@@ -185,4 +185,54 @@ test('랭킹: 일자와 일시는 한국 시각 (#208)', () => {
   const lines = text(<Ranking board="total" rows={rows} mine={[{ ...sub, createdAt, ranked: true, dailyOk: true, unverifiedWhy: null, sent: 'no' }]} callsign="참새12" onBoard={() => {}} placements={PLACEMENTS} {...STANDARD_BASE} />);
   expect(lines).toContainEqual(expect.stringMatching(/^1 \| 참새12 \| .* \| 11-25 \|$/));
   expect(lines).toContainEqual(expect.stringMatching(/^11-25 00:30 \| 참새12 \| /));
+});
+
+test('랭킹: 내 기록의 상태 칸 — 우선순위와 실제·mock 구분 (#262 §2)', () => {
+  const g = oneMission();
+  const sub = submissionOf('참새12', g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
+  const { inputs: _inputs, ...header } = sub.replay;
+  void _inputs;
+  const run = (
+    overrides: Partial<Omit<StoredRun, 'record'>> & { record?: Partial<StoredRun['record']> } = {},
+  ): StoredRun => ({
+    callsign: sub.callsign,
+    missions: sub.missions,
+    replay: header,
+    createdAt: '2026-11-06T03:00:00.000Z',
+    ranked: false,
+    dailyOk: true,
+    unverifiedWhy: null,
+    sent: 'yes',
+    ...overrides,
+    record: { ...sub.record, mode: 'standard', seedKind: 'daily', ...overrides.record },
+  });
+
+  // Table order (#262 §2): 못 보냄 -> 보내지 않음 -> 검증 안 됨(이유) -> 랭킹 집계 -> 일일 제외 -> —.
+  expect(statusOf(run({ sent: 'failed' }), true)).toBe('못 보냄');
+  expect(statusOf(run({ sent: 'failed' }), false)).toBe('못 보냄');
+
+  expect(statusOf(run({ sent: 'no', ranked: true }), true)).toBe('보내지 않음');
+  expect(statusOf(run({ sent: 'no', ranked: true }), false)).toBe('랭킹 집계');
+
+  expect(statusOf(run({ unverifiedWhy: 'version' }), true)).toBe('검증 안 됨(version)');
+  expect(statusOf(run({ unverifiedWhy: 'replay' }), true)).toBe('검증 안 됨(replay)');
+  expect(statusOf(run({ unverifiedWhy: 'mismatch' }), false)).toBe('검증 안 됨(mismatch)');
+
+  expect(statusOf(run({ ranked: true }), true)).toBe('랭킹 집계');
+
+  expect(statusOf(run({ dailyOk: false }), true)).toBe('일일 제외');
+  expect(statusOf(run({ dailyOk: false, record: { mode: 'combat', seedKind: 'daily' } }), true)).toBe('일일 제외');
+
+  // 훈련·연습 are excluded from 일일 제외 and fall through to —.
+  expect(statusOf(run({ dailyOk: false, record: { mode: 'training', seedKind: 'daily' } }), true)).toBe('—');
+  expect(statusOf(run({ dailyOk: false, record: { mode: 'standard', seedKind: 'practice' } }), true)).toBe('—');
+  expect(statusOf(run({ dailyOk: false, record: { mode: 'combat', seedKind: 'practice' } }), true)).toBe('—');
+  expect(statusOf(run({ sent: 'no', record: { mode: 'training', seedKind: 'daily' } }), false)).toBe('—');
+  expect(statusOf(run({ sent: 'no', record: { mode: 'standard', seedKind: 'practice' } }), false)).toBe('—');
+
+  // Priority when multiple conditions match at once: earlier row wins.
+  expect(statusOf(run({ sent: 'failed', unverifiedWhy: 'version', ranked: true, dailyOk: false }), true)).toBe('못 보냄');
+  expect(statusOf(run({ sent: 'no', unverifiedWhy: 'replay', ranked: true, dailyOk: false }), true)).toBe('보내지 않음');
+  expect(statusOf(run({ sent: 'yes', unverifiedWhy: 'mismatch', ranked: true, dailyOk: false }), true)).toBe('검증 안 됨(mismatch)');
+  expect(statusOf(run({ sent: 'yes', unverifiedWhy: null, ranked: true, dailyOk: false }), true)).toBe('랭킹 집계');
 });
