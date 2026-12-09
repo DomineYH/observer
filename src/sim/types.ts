@@ -456,6 +456,14 @@ export interface ReplayData extends Omit<SimInit, 'terrain' | 'scenario' | 'guns
   totalTicks: number;
 }
 
+/** What 재생 검증 reads of a replay: no state hash. */
+export interface ReplayOutcome {
+  record: GameRecord;
+  ignored: number;
+  /** The game stood ended after the last recorded tick. */
+  ended: boolean;
+}
+
 export interface ReplayResult {
   record: GameRecord;
   ignored: number;

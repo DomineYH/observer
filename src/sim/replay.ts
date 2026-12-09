@@ -2,7 +2,7 @@ import { Hasher } from './hash';
 import { validInput } from './inputs';
 import { createSim } from './sim';
 import type { TerrainData } from './terrain';
-import type { CombatData, GunProfile, ReplayData, ReplayResult, Ref, Scenario, Sim } from './types';
+import type { CombatData, GunProfile, ReplayData, ReplayOutcome, ReplayResult, Ref, Scenario, Sim } from './types';
 import { MODES } from './types';
 import { SIM_VERSION } from './version';
 
@@ -132,4 +132,10 @@ export function replay(d: ReplayData, terrain: TerrainData, scenario: Scenario, 
     if (sim.state.tick % CHECKPOINT_TICKS === 0) checkpoints.push({ tick: sim.state.tick, hash });
   });
   return { record: sim.record(), ignored, chain: chain.hex(), checkpoints };
+}
+
+/** 재생 검증's replay: the same rules as `replay()` without the state hash, and whether the game ended. */
+export function replayRecord(d: ReplayData, terrain: TerrainData, scenario: Scenario, guns: GunProfile, combat?: CombatData): ReplayOutcome {
+  const { sim, ignored } = run(d, terrain, scenario, guns, combat);
+  return { record: sim.record(), ignored, ended: sim.state.phase === 'ended' };
 }
