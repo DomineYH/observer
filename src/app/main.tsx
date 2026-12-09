@@ -115,7 +115,7 @@ const onFrame = (draw: (now: number) => void) => {
   frameListeners.add(draw);
   return () => void frameListeners.delete(draw);
 };
-// 계정 and 기록 보관소 (mock or real by the VITE_SUPABASE_* pair, servicesOf). Until a callsign is set the radio uses the placeholder 갈매기.
+// 계정 and 기록 보관소 (mock or real by the Supabase pair, servicesOf). Until a callsign is set the radio uses the placeholder 갈매기.
 // Guard storage acquisition once at the assembly point so contexts that throw on window.localStorage still boot.
 // NAMES is one object the sound holds too, so a new callsign reaches it in place.
 const storage = safeLocalStorage();

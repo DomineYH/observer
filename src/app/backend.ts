@@ -47,7 +47,7 @@ export async function servicesOf(env: RemoteEnv, storage: KeyValueStorage | null
 }
 
 // 이음매 표: what each seam is under VITE_OBSERVER_BACKEND. The first two rows and the last differ: the two records and
-// voiceInputOf below; 계정 and 기록 보관소 follow the VITE_SUPABASE_* pair instead (servicesOf); the others are wired
+// voiceInputOf below; 계정 and 기록 보관소 follow the Supabase pair instead (remoteOf, servicesOf); the others are wired
 // in main.tsx the same way on both.
 //
 // | 이음매      | mock                                         | real                                                |
