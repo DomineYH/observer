@@ -1,11 +1,15 @@
 import { terrainHash, type TerrainData } from '@sim';
-import { TerrainLoadError, type TerrainFailure, type TerrainSource, type VoiceInput } from '@adapters/index';
+import { TerrainLoadError, type Account, type RecordArchive, type TerrainFailure, type TerrainSource, type VoiceInput } from '@adapters/index';
+import { mockAccount } from '@adapters/mock/account';
+import { browserRuns, mockArchive } from '@adapters/mock/records';
 import { mockTerrain } from '@adapters/mock/terrain';
 import { fakeRecogniser, heardOf, noVoiceInput } from '@adapters/mock/voiceInput';
 import { MUNGYEONG, realTerrain } from '@adapters/realTerrain';
 import { browserEnv, VOICE_CREDITS, voskInput } from '@adapters/vosk/voiceInput';
 import { PLACEMENTS } from '@content/lookup';
 import type { Placement } from '@content/placement';
+import { memoryFallbackStorage, UNAVAILABLE_STORAGE } from './tutorialController';
+import type { KeyValueStorage } from './tutorialStore';
 
 export type Backend = 'mock' | 'real';
 
@@ -24,8 +28,27 @@ export interface RemoteEnv {
 export const remoteOf = (env: RemoteEnv): boolean => Boolean(env.url) && Boolean(env.key);
 export const remote: boolean = remoteOf({ url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY });
 
+/** 계정 and 기록 보관소 under the pair rule. The real ones are loaded only then, so a mock build carries no supabase-js.
+ * Without browser storage the callsign lives for the page and a run that cannot be kept is the 저장 실패. */
+export async function servicesOf(env: RemoteEnv, storage: KeyValueStorage | null, isReplay: (x: unknown) => boolean): Promise<{ account: Account; archive: RecordArchive }> {
+  // The build's own pair too, read literally: in a build without it the bundler sees the import()s below as dead code.
+  if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || !remoteOf(env))
+    return { account: mockAccount(storage ?? memoryFallbackStorage()), archive: mockArchive(storage ?? UNAVAILABLE_STORAGE, isReplay) };
+  const [{ supabaseRemote }, { supabaseAccount }, { supabaseArchive }] = await Promise.all([
+    import('@adapters/supabase/remote'),
+    import('@adapters/supabase/account'),
+    import('@adapters/supabase/records'),
+  ]);
+  const remote = supabaseRemote(env.url!, env.key!); // one session for both: the archive sends the 계정's token
+  const post = (body: string, token: string, signal: AbortSignal) =>
+    fetch('/api/submit-run', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body, signal });
+  const local = browserRuns(storage ?? UNAVAILABLE_STORAGE, 'observer.runs.local', isReplay);
+  return { account: supabaseAccount(remote, storage ?? memoryFallbackStorage()), archive: supabaseArchive(remote, post, local, isReplay) };
+}
+
 // 이음매 표: what each seam is under VITE_OBSERVER_BACKEND. The first two rows and the last differ: the two records and
-// voiceInputOf below; the others are wired in main.tsx the same way on both.
+// voiceInputOf below; 계정 and 기록 보관소 follow the Supabase pair instead (remoteOf, servicesOf); the others are wired
+// in main.tsx the same way on both.
 //
 // | 이음매      | mock                                         | real                                                |
 // | ----------- | -------------------------------------------- | --------------------------------------------------- |
@@ -38,8 +61,10 @@ export const remote: boolean = remoteOf({ url: import.meta.env.VITE_SUPABASE_URL
 // | 고른 포     | BASE_GUNS (base@1); a practice game's 작전 준비 may pick one of GUNS in range of the 배치 (regunned, game.ts) | same |
 // | 실전        | 모드 실전 in 작전 준비 makes a new game with the 실전 자료 COMBAT (remade, game.ts) | same              |
 // | 기상        | mockWeather                                  | mockWeather                                         |
-// | 계정        | mockAccount (this browser's localStorage)    | mockAccount (this browser's localStorage)           |
-// | 기록 보관소 | mockArchive (this browser's localStorage)    | mockArchive (this browser's localStorage)           |
+// | 계정        | mockAccount (this browser's localStorage); with the pair, supabaseAccount: an anonymous user made at the
+// |             | first claim, the callsign in profiles                                                              | same |
+// | 기록 보관소 | mockArchive (this browser's localStorage); with the pair, supabaseArchive: POST /api/submit-run, boards
+// |             | and 내 기록 from Supabase, unsent runs in this browser (observer.runs.local)                       | same |
 // | 음성 출력   | webSpeech, or silentVoice without speechSynthesis in the browser (not chosen by the backend) | same       |
 // | 음성 입력   | fakeRecogniser: the 들린 글 a test gives it, | voskInput: vosk small-ko in this browser (ADR 0023),|
 // |             | or the address's ?heard=                     | noVoiceInput where the browser cannot run it;       |

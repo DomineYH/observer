@@ -2,8 +2,6 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { underCanopy, validateReplay, type Mode } from '@sim';
-import { mockAccount } from '@adapters/mock/account';
-import { mockArchive } from '@adapters/mock/records';
 import { silentVoice } from '@adapters/mock/voice';
 import { webSpeech } from '@adapters/webSpeech';
 import { COMBAT } from '@content/combat';
@@ -42,7 +40,7 @@ import { TutorialBar } from '@ui/TutorialBar';
 import { TutorialEntry } from '@ui/TutorialEntry';
 import { TutorialOverlay } from '@ui/TutorialOverlay';
 import { moveStarted, postNote, reportError, SKIPPED } from '@ui/post';
-import { battlefieldOf, loadTerrain, selectBackend, voiceCreditsOf, voiceInputOf } from './backend';
+import { battlefieldOf, loadTerrain, selectBackend, servicesOf, voiceCreditsOf, voiceInputOf } from './backend';
 import { bootScreen } from './boot';
 import type { WeatherPreset } from '@adapters/index';
 import { mockWeather } from '@adapters/mock/weather';
@@ -52,7 +50,7 @@ import { prepLimit } from './prepLimit';
 import { submissionOf } from './records';
 import { submitEnded, type Ended } from './submit';
 import { chooseSeed, dailyCandidates, dailyScenario, dailySeed, kstDate, placementFor } from './seed';
-import { createTutorialController, memoryFallbackStorage, safeLocalStorage, UNAVAILABLE_STORAGE } from './tutorialController';
+import { createTutorialController, safeLocalStorage } from './tutorialController';
 import { isTutorialSearch, tutorialGameInit } from './tutorialStore';
 import './app.css';
 
@@ -117,12 +115,12 @@ const onFrame = (draw: (now: number) => void) => {
   frameListeners.add(draw);
   return () => void frameListeners.delete(draw);
 };
-// 계정 and 기록 보관소 (M1: this browser's storage). Until a callsign is set the radio uses the placeholder 갈매기.
+// 계정 and 기록 보관소 (mock or real by the Supabase pair, servicesOf). Until a callsign is set the radio uses the placeholder 갈매기.
 // Guard storage acquisition once at the assembly point so contexts that throw on window.localStorage still boot.
 // NAMES is one object the sound holds too, so a new callsign reaches it in place.
 const storage = safeLocalStorage();
-const account = mockAccount(storage ?? memoryFallbackStorage());
-const archive = mockArchive(storage ?? UNAVAILABLE_STORAGE, (x) => validateReplay(x).ok); // the sim's 재생 자료 format check
+const env = { url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY };
+const { account, archive } = await servicesOf(env, storage, (x) => validateReplay(x).ok); // the sim's 재생 자료 format check
 const NAMES = { callsign: (await account.callsign()) ?? '갈매기', gridLetters: terrain.grid.letters };
 const claim: typeof account.claim = async (c) => {
   const r = await account.claim(c);

@@ -1,6 +1,6 @@
 // 판 기록 and 임무 요약 field checks, shared by every 기록 보관소 that reads runs it did not just make.
 import type { Effect, GameRecord } from '@sim';
-import type { MissionSummary, UnverifiedWhy } from './index';
+import type { MissionSummary, RankRow, UnverifiedWhy } from './index';
 
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const count = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
@@ -17,6 +17,7 @@ const RECORD: Record<keyof GameRecord, (x: unknown) => boolean> = {
   compromised: flag, score: count, mode: oneOf('training', 'standard', 'combat'),
 };
 export const RECORD_KEYS = Object.keys(RECORD) as (keyof GameRecord)[];
+const RANK_KEYS: readonly (keyof RankRow['record'])[] = ['score', 'cleared', 'clearTick', 'roundsTotal', 'firstErrorAvg', 'reportAccuracyPct', 'missions'];
 const EFFECTS: Record<Effect, true> = { destroyed: true, neutralized: true, ineffective: true }; // the compiler keeps it whole
 // 임무 요약, field by field as RECORD.
 const MISSION: Record<keyof MissionSummary, (x: unknown) => boolean> = {
@@ -29,5 +30,7 @@ const fits = <K extends string>(x: unknown, keys: readonly K[], check: Record<K,
   isObject(x) && keys.every((k) => check[k](x[k]));
 /** A 판 기록 of the stored shape: every field there and of its type. */
 export const isRecord = (x: unknown): x is GameRecord => fits(x, RECORD_KEYS, RECORD);
+/** A board row's 판 기록 fields, checked as a stored 판 기록's. */
+export const isRankRecord = (x: unknown): x is RankRow['record'] => fits(x, RANK_KEYS, RECORD);
 export const isMission = (x: unknown): x is MissionSummary => fits(x, MISSION_KEYS, MISSION);
 export const isWhy = (x: unknown): x is UnverifiedWhy | null => x === null || oneOf('version', 'replay', 'mismatch')(x);
