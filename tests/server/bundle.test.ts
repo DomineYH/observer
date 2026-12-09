@@ -10,6 +10,7 @@ import type { SubmitReply } from '@adapters/index';
 import expected from '@adapters/realTerrain/mungyeong/expected.json';
 import type { SubmitDeps } from '@server/submitRun';
 import { goldenFiles, readGolden } from '../golden/golden';
+import { GOLDEN_VERDICTS } from './goldenVerdicts';
 import { memoryStore } from './memoryStore';
 import { CALLSIGN, TOKEN, USER, requestOf, submissionOfGolden, terrainOf } from './runs';
 
@@ -100,6 +101,31 @@ test.for([
   }
 });
 
+test('제출 한도의 창은 꼭 60 000 ms 전의 판도 센다 (.gte): the deployed store asks PostgREST for created_at >= now − 60 s', { timeout: 30_000 }, async () => {
+  const server = await withServer();
+  const asked: URL[] = [];
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(T);
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    asked.push(url);
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: USER });
+    if (url.pathname === '/rest/v1/profiles') {
+      const one = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {})).get('accept')?.includes('object');
+      return Response.json(one ? { callsign: CALLSIGN } : [{ callsign: CALLSIGN }]);
+    }
+    return new Response(null, { status: 500 }); // the count and anything after: this test stops at the window
+  });
+  try {
+    await printed(() => server.default.fetch(requestOf(submissionOfGolden('0-empty.json'))));
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+  const count = asked.find((u) => u.pathname === '/rest/v1/runs');
+  expect(count?.searchParams.get('created_at')).toBe(`gte.${new Date(T - 60_000).toISOString()}`);
+});
+
 test('요청마다 한 줄: the printed line is the log submitRun returned, and nothing else is printed', { timeout: 30_000 }, async () => {
   const { response, lines, errors } = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store: storeOf(), now: () => T, terrainOf }));
   expect(response.status).toBe(200);
@@ -124,21 +150,6 @@ test('문경 지형: the land read through the bundle has its expected id, 판 a
   const land = (await fn.terrainOf(readGolden('6-real-play.json').replay))!;
   expect([land.id, land.version, terrainHash(land)]).toEqual([expected.id, expected.version, expected.hash]);
 });
-
-// [unverifiedWhy, dailyOk] at T (OQ-1): the three ended games are verified, the seven stopped at 임무끝 are replay; only
-// golden 4 is that day's game.
-const GOLDEN_VERDICTS: Record<string, [string | null, boolean]> = {
-  '0-empty.json': ['replay', false],
-  '1-grid-eom.json': ['replay', false],
-  '2-polar-move.json': ['replay', false],
-  '3-time-limit.json': [null, false],
-  '4-desktop-play.json': [null, true],
-  '5-real-laser-move.json': ['replay', false],
-  '6-real-play.json': [null, false],
-  '7-apc-grid-eom.json': ['replay', false],
-  '8-combat.json': ['replay', false],
-  'guns-k9.json': ['replay', false],
-};
 
 test('골든 10종을 묶음에 내면 잰 판정 그대로: 3 verified, 7 replay', () => {
   expect(goldenFiles()).toEqual(Object.keys(GOLDEN_VERDICTS));

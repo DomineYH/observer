@@ -1,10 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 import { SIM_VERSION, type ReplayData } from '@sim';
-import type { SubmitReply, Submission, UnverifiedWhy } from '@adapters/index';
+import type { SubmitReply, Submission } from '@adapters/index';
 import type { NewRun, SubmitLog } from './runStore';
 import { submitRun, type SubmitDeps } from './submitRun';
 import { memoryStore, type MemoryStore } from '../../tests/server/memoryStore';
 import { goldenFiles } from '../../tests/golden/golden';
+import { GOLDEN_VERDICTS } from '../../tests/server/goldenVerdicts';
 import { CALLSIGN, TOKEN, USER, finished, requestOf, submissionOfGolden, terrainOf } from '../../tests/server/runs';
 
 // No gun of this build is out of range of any scenario (farthest target 12.8 km, shortest gun 14.7 km): one more gun that is.
@@ -151,24 +152,11 @@ const whyOf = async (s: Submission | object, terrain?: SubmitDeps['terrainOf']) 
 
 describe('submitRun: kept with its 일일 판정 and 재생 검증', () => {
   test('the ten goldens as they are: the three ended games are verified, the seven stopped at 임무끝 are replay', async () => {
-    // [unverifiedWhy, dailyOk] at T, 2026-11-11 KST: only golden 4 is that day's game.
-    const expected: Record<string, [UnverifiedWhy | null, boolean]> = {
-      '0-empty.json': ['replay', false],
-      '1-grid-eom.json': ['replay', false],
-      '2-polar-move.json': ['replay', false],
-      '3-time-limit.json': [null, false],
-      '4-desktop-play.json': [null, true],
-      '5-real-laser-move.json': ['replay', false],
-      '6-real-play.json': [null, false], // its roundsPerUnit 18.3 is no format error (OQ-2)
-      '7-apc-grid-eom.json': ['replay', false],
-      '8-combat.json': ['replay', false],
-      'guns-k9.json': ['replay', false],
-    };
-    expect(goldenFiles()).toEqual(Object.keys(expected));
+    expect(goldenFiles()).toEqual(Object.keys(GOLDEN_VERDICTS));
     for (const file of goldenFiles()) {
       const s = submissionOfGolden(file);
       const { row, reply } = await keep(s);
-      const [why, daily] = expected[file]!;
+      const [why, daily] = GOLDEN_VERDICTS[file]!;
       expect([row.verified, row.unverifiedWhy, row.dailyOk], file).toEqual([why === null, why, daily]);
       // Kept untouched, and answered with the kept row without the inputs; ranked only when verified and the day's.
       const { inputs, ...header } = s.replay;

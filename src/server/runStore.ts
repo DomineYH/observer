@@ -26,7 +26,7 @@ export interface RunStore {
   insert(run: NewRun): Promise<{ ranked: boolean }>;
 }
 
-/** 기록 갈래, in the glossary's order. */
+/** 기록 종류, in the glossary's order. */
 export type RunKind = 'training' | 'practice' | 'standard' | 'combat';
 
 /** The one log line of a request: these six keys and nothing else (no token, callsign or input). */

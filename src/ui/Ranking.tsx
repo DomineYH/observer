@@ -190,8 +190,8 @@ export type RankingState = RankingPick & { rows: RankRow[] | null; mine: StoredR
 /** Loads one board and 내 기록 together, discarding any answer overtaken by a newer selection. */
 export function createRankingLoader(
   archive: RecordArchive,
-  today: string,
-  day: number,
+  dailyScenarioId: string,
+  seedDay: number,
   onChange: (state: RankingState) => void = () => {},
 ) {
   let req = 0;
@@ -203,7 +203,7 @@ export function createRankingLoader(
   const load = (p: RankingPick, fresh = false): Promise<void> => {
     const id = ++req;
     set({ ...p, rows: null, mine: fresh ? [] : (state?.mine ?? []) });
-    const board = p.period === 'daily' ? archive.board(p.mode, today, p.board, day) : archive.board(p.mode, p.scenario, p.board);
+    const board = p.period === 'daily' ? archive.board(p.mode, dailyScenarioId, p.board, seedDay) : archive.board(p.mode, p.scenario, p.board);
     const mine = archive.mine();
     return Promise.all([board, mine]).then(([rows, myRuns]) => {
       if (id === req) set({ ...p, rows, mine: myRuns });
@@ -215,7 +215,7 @@ export function createRankingLoader(
     },
     open(mode: Mode, showModal: () => void): Promise<void> {
       showModal();
-      return load({ period: 'daily', mode: firstMode(mode), scenario: today, board: 'total' }, true);
+      return load({ period: 'daily', mode: firstMode(mode), scenario: dailyScenarioId, board: 'total' }, true);
     },
     pick(patch: Partial<RankingPick>): Promise<void> {
       if (!state) return Promise.resolve();
@@ -231,16 +231,16 @@ export function RankingDialog(props: {
   archive: RecordArchive;
   callsign: string;
   mode: Mode; // the game's
-  today: string; // today's 일일 시나리오 id
-  day: number; // the page's 일일 시드 (YYYYMMDD)
+  dailyScenarioId: string; // today's 일일 시나리오 id
+  seedDay: number; // the page's 일일 시드 (YYYYMMDD)
   remote: boolean;
   scenarios: readonly Named[]; // today's 일일 후보
   placements: readonly Named[];
 }) {
-  const { archive, callsign, today, day, remote } = props;
+  const { archive, callsign, dailyScenarioId, seedDay, remote } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState<RankingState | null>(null);
-  const [loader] = useState(() => createRankingLoader(archive, today, day, setShown));
+  const [loader] = useState(() => createRankingLoader(archive, dailyScenarioId, seedDay, setShown));
   return (
     <>
       <button type="button" onClick={() => void loader.open(props.mode, () => dialog.current?.showModal())}>
@@ -253,7 +253,7 @@ export function RankingDialog(props: {
             mode={shown.mode}
             scenario={shown.scenario}
             board={shown.board}
-            day={day}
+            day={seedDay}
             remote={remote}
             loading={shown.rows === null}
             rows={shown.rows ?? []}

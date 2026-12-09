@@ -442,7 +442,7 @@ function App() {
           <span>
             기상 <output aria-live="off" aria-label="기상">{weatherChip(init.weather)}</output>
           </span>
-          <RankingDialog archive={archive} callsign={callsign} mode={mode} today={todays} day={today} remote={remote} scenarios={candidates} placements={PLACEMENTS} />
+          <RankingDialog archive={archive} callsign={callsign} mode={mode} dailyScenarioId={todays} seedDay={today} remote={remote} scenarios={candidates} placements={PLACEMENTS} />
         </HeadBand>
         <div className="sr-only">
           <TickCounter tick={tick} />

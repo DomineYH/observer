@@ -3,7 +3,7 @@
 import { SIM_VERSION, STEP_MS, replayRecord, validateReplay, type GameRecord, type ReplayData, type TerrainData } from '@sim';
 import { contentOf } from '@content/lookup';
 import { inRange } from '@content/range';
-import type { MissionSummary, ReplayHeader, SubmitReply, UnverifiedWhy } from '@adapters/index';
+import { headerOf, type MissionSummary, type SubmitReply, type UnverifiedWhy } from '@adapters/index';
 import { RECORD_KEYS, isMission, isObject, isRecord } from '@adapters/runFormat';
 import { dailyOk } from './daily';
 import type { RunKind, RunStore, SubmitLog } from './runStore';
@@ -109,8 +109,6 @@ export async function submitRun(request: Request, deps: SubmitDeps): Promise<{ r
   const why = await whyUnverified(run, deps.terrainOf);
   const createdAt = new Date(received).toISOString();
   const { ranked } = await store.insert({ userId: user, createdAt, ...run, verified: why === null, dailyOk: daily, unverifiedWhy: why });
-  const header: ReplayHeader & { inputs?: unknown } = { ...run.replay };
-  delete header.inputs;
-  const reply: SubmitReply = { callsign, record: run.record, missions: run.missions, replay: header, createdAt, ranked, dailyOk: daily, unverifiedWhy: why };
+  const reply: SubmitReply = { callsign, record: run.record, missions: run.missions, replay: headerOf(run.replay), createdAt, ranked, dailyOk: daily, unverifiedWhy: why };
   return answer(200, why, reply);
 }

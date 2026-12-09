@@ -46,7 +46,7 @@ shape() {
       case ${2#https://} in *[!a-z0-9]*.supabase.co | .supabase.co) return 1 ;; esac ;;
     https_url) case $2 in https://?*) ;; *) return 1 ;; esac
       host=${2#https://}
-      case ${host%/} in *[!A-Za-z0-9.-]* | .* | *.) return 1 ;; esac ;;
+      case ${host%/} in '' | *[!A-Za-z0-9.-]* | .* | *.) return 1 ;; esac ;;
     token) [ "${#2}" -ge 16 ] || return 1
       case $2 in *[!A-Za-z0-9_-]*) return 1 ;; esac ;;
     *) return 1 ;;
@@ -60,7 +60,10 @@ need() {
     [ -z "$v" ] || say "꼴이 맞지 않다 ($2). 다시 붙여 넣을 것"
     printf '  %s ' "$3"
     if [ -n "${4:-}" ] && [ -t 0 ]; then
-      stty -echo; read -r v || v=''; stty echo; printf '\n'
+      # Ctrl-C or a failed read must not leave the terminal silent.
+      trap 'stty echo' EXIT
+      trap 'exit 130' INT
+      stty -echo; read -r v || fail '입력이 끝났다'; stty echo; printf '\n'
     else
       read -r v || fail '입력이 끝났다'
     fi
@@ -123,8 +126,14 @@ if stage 'Vercel: 배포 보호 켜기 (변수보다 먼저)'; then
   pause
   need OBSERVER_DEPLOY_URL https_url '운영 주소 (https://….vercel.app):'
   if [ -z "$DRY" ]; then
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$OBSERVER_DEPLOY_URL" || echo 000)
-    case $code in 401 | 403 | 30?) say "✓ 토큰 없이 $code: 잠겼다" ;; *) fail "토큰 없이 $code: 아직 열려 있다. 보호를 켠 뒤 다시(6단계)" ;; esac
+    # docs/deploy.md §4's rule, as tests/deploy/verdicts.ts `locked`: 401·403, or a 3xx to vercel.com or its subdomains.
+    seen=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$OBSERVER_DEPLOY_URL" || echo 000)
+    code=${seen%% *}
+    host=${seen#* }; host=${host#*://}; host=${host%%[/?#]*}; host=${host##*@}; host=${host%%:*}
+    case $code:$host in
+      401:* | 403:* | 3??:vercel.com | 3??:*.vercel.com) say "✓ 토큰 없이 $code: 잠겼다" ;;
+      *) fail "토큰 없이 $code${host:+ → $host}: 아직 열려 있다. 보호를 켠 뒤 다시(6단계)" ;;
+    esac
   fi
 fi
 

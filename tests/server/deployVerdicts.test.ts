@@ -22,6 +22,8 @@ describe('판정: 배포 보호', () => {
     ['Vercel 로그인 화면(401)', seen(401, LOGIN_PAGE)],
     ['Vercel 로그인으로 보냄', seen(307, '', 'https://vercel.com/sso-api?url=https%3A%2F%2Fobserver.vercel.app')],
     ['Vercel 로그인으로 보냄(하위 도메인)', seen(302, '', 'https://sso.vercel.com/login')],
+    ['Vercel 로그인으로 보냄(300)', seen(300, '', 'https://vercel.com/login')],
+    ['Vercel 로그인으로 보냄(399)', seen(399, '', 'https://vercel.com/login')],
   ])('토큰 없이 %s → 잠김', (_, s) => expect(locked(s)).toEqual({ ok: true }));
 
   test.each([
@@ -29,6 +31,8 @@ describe('판정: 배포 보호', () => {
     ['같은 배포 안으로 보냄', seen(308, '', 'https://observer.vercel.app/')],
     ['닮은 주소로 보냄', seen(307, '', 'https://vercel.com.evil.example/login')],
     ['주소 없이 보냄', seen(307)],
+    ['400에 Vercel 주소', seen(400, '', 'https://vercel.com/login')],
+    ['299에 Vercel 주소', seen(299, '', 'https://vercel.com/login')],
   ])('토큰 없이 %s → 잠기지 않음', (_, s) => expect(locked(s)).toMatchObject({ ok: false }));
 
   test('토큰과 함께 200 → 열림, 그 밖은 실패', () => {
@@ -64,6 +68,11 @@ describe('판정: 정적 묶음에 비밀 키가 없다', () => {
     ]);
     expect(v.ok).toBe(false);
     if (!v.ok) expect(v.why).toContain('assets/chunk-b2.js');
+  });
+  test('접두사 뒤 키 글자 8자부터 키로 본다: 7자는 통과, 8자는 실패', () => {
+    const file = (n: number) => [{ name: 'a.js', text: `"${'sb_secret_'}${'k'.repeat(n)}"` }];
+    expect(noSecret(file(7))).toEqual({ ok: true });
+    expect(noSecret(file(8))).toMatchObject({ ok: false });
   });
   test('파일이 하나도 없으면 실패(묶음을 못 읽었다)', () => expect(noSecret([])).toMatchObject({ ok: false }));
 });

@@ -74,7 +74,7 @@ export const BOARD_CASES: readonly BoardCase[] = [
     name: '정확도: 초탄 오차 작은 순, 값이 있고 사격한 임무가 있는 판만',
     runs: [
       { who: '알파', at: at(1), record: { firstErrorAvg: 30 } },
-      { who: '브라보', at: at(2), record: { firstErrorAvg: null, missions: 0 } },
+      { who: '브라보', at: at(2), record: { firstErrorAvg: null, missions: 1 } },
       { who: '찰리', at: at(3), record: { firstErrorAvg: 5, missions: 0 } },
       { who: '델타', at: at(4), record: { firstErrorAvg: 10 } },
       { who: '에코', at: at(5), record: { firstErrorAvg: 20, ...UNCLEARED } },
