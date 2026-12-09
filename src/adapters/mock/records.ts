@@ -1,7 +1,7 @@
 // 기록 보관소 mock (demo lines 1457–1460, 1495–1503; PRD 10.2): this browser's runs plus fake rows, ranked by board.
 import type { GameRecord } from '@sim';
-import type { Board, RankRow, RecordArchive, StoredRun } from '../index';
-import { flag, isMission, isObject, isRecord } from '../runFormat';
+import type { Board, RankRow, RecordArchive, ReplayHeader, StoredRun } from '../index';
+import { flag, isMission, isObject, isRecord, isWhy, oneOf } from '../runFormat';
 
 const fake = (
   callsign: string,
@@ -52,9 +52,12 @@ const BOARDS: Record<Board, { key: (r: Row) => number; ok: (r: Row) => boolean }
   accuracy: { key: (r) => r.firstErrorAvg!, ok: (r) => r.firstErrorAvg !== null && r.missions > 0 },
 };
 
-/** Storage can be edited by hand: only an entry of the stored shape is a run. `isReplay` is the sim's 재생 자료 format
- * check (adapters take sim types only, so the assembly point passes it in). */
-const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is StoredRun =>
+/** A run as stored: the kept shape, or a pre-M6 one (the whole 재생 자료, no status fields). */
+type Stored = Omit<StoredRun, 'replay' | 'dailyOk' | 'unverifiedWhy' | 'sent'> &
+  Partial<Pick<StoredRun, 'dailyOk' | 'unverifiedWhy' | 'sent'>> & { replay: ReplayHeader & { inputs?: unknown } };
+/** Storage can be edited by hand: only an entry of a stored shape is a run. `isReplay` is the sim's 재생 자료 format
+ * check (adapters take sim types only, so the assembly point passes it in); a header is checked with no inputs. */
+const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is Stored =>
   isObject(r) &&
   typeof r.callsign === 'string' &&
   typeof r.createdAt === 'string' &&
@@ -62,41 +65,71 @@ const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is StoredRun =>
   flag(r.ranked) &&
   Array.isArray(r.missions) &&
   r.missions.every(isMission) &&
-  isReplay(r.replay) &&
-  isRecord(r.record);
-/** 랭킹 자격 (PRD 10.2, ADR 0021): 일일 시드 ended in 표준 or 실전, read off the record itself. */
-const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
-const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
+  isObject(r.replay) &&
+  ('inputs' in r.replay ? isReplay(r.replay) : isReplay({ ...r.replay, inputs: [] })) &&
+  isRecord(r.record) &&
+  (r.dailyOk === undefined || flag(r.dailyOk)) &&
+  (r.unverifiedWhy === undefined || isWhy(r.unverifiedWhy)) &&
+  (r.sent === undefined || oneOf('yes', 'no', 'failed')(r.sent));
+/** The 재생 자료 without its 입력 기록. */
+const headerOf = (replay: ReplayHeader & { inputs?: unknown }): ReplayHeader => {
+  const header = { ...replay };
+  delete header.inputs;
+  return header;
+};
+/** A stored run in the kept shape; a pre-M6 one gets the status a mock run has. */
+const keptOf = (r: Stored): StoredRun => ({
+  callsign: r.callsign,
+  record: r.record,
+  missions: r.missions,
+  replay: headerOf(r.replay),
+  createdAt: r.createdAt,
+  ranked: r.ranked,
+  dailyOk: r.dailyOk ?? r.record.seedKind === 'daily',
+  unverifiedWhy: r.unverifiedWhy ?? null,
+  sent: r.sent ?? 'no',
+});
 
-export function mockArchive(storage: Pick<Storage, 'getItem' | 'setItem'>, isReplay: (x: unknown) => boolean): RecordArchive {
+/** This browser's kept runs under one key. load: oldest first, runs of a stored shape only, each in the kept shape.
+ * save: the newest 20; a full storage drops the oldest first; a run that does not fit alone throws. */
+export function browserRuns(storage: Pick<Storage, 'getItem' | 'setItem'>, key: string, isReplay: (x: unknown) => boolean) {
   // Each run alone: one that fails or throws while checked is dropped without emptying the archive.
-  const valid = (r: unknown): r is StoredRun => {
+  const valid = (r: unknown): r is Stored => {
     try {
       return isRun(r, isReplay);
     } catch {
       return false;
     }
   };
-  // Oldest first, valid runs only.
-  const load = (): StoredRun[] => {
-    try {
-      const v: unknown = JSON.parse(storage.getItem(KEY) ?? '[]');
-      return Array.isArray(v) ? v.filter(valid) : [];
-    } catch {
-      return [];
-    }
-  };
-  const save = (runs: StoredRun[]) => {
-    // A full storage drops the oldest runs first; a run that does not fit alone is refused.
-    for (let from = 0; from < runs.length; from++) {
+  return {
+    load(): StoredRun[] {
       try {
-        return storage.setItem(KEY, JSON.stringify(runs.slice(from)));
+        const v: unknown = JSON.parse(storage.getItem(key) ?? '[]');
+        return Array.isArray(v) ? v.filter(valid).map(keptOf) : [];
       } catch {
-        // try again without the oldest
+        return [];
       }
-    }
-    throw new Error('기록을 저장할 공간이 없다');
+    },
+    save(runs: StoredRun[]): void {
+      const kept = runs.slice(-KEEP);
+      for (let from = 0; from < kept.length; from++) {
+        try {
+          return storage.setItem(key, JSON.stringify(kept.slice(from)));
+        } catch {
+          // try again without the oldest
+        }
+      }
+      throw new Error('기록을 저장할 공간이 없다');
+    },
   };
+}
+
+/** 랭킹 자격 (PRD 10.2, ADR 0021): 일일 시드 ended in 표준 or 실전, read off the record itself. */
+const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
+const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
+
+export function mockArchive(storage: Pick<Storage, 'getItem' | 'setItem'>, isReplay: (x: unknown) => boolean): RecordArchive {
+  const { load, save } = browserRuns(storage, KEY, isReplay);
   return {
     async submit(s) {
       const { record } = s;
@@ -104,11 +137,14 @@ export function mockArchive(storage: Pick<Storage, 'getItem' | 'setItem'>, isRep
         callsign: s.callsign,
         record,
         missions: s.missions,
-        replay: s.replay,
+        replay: headerOf(s.replay),
         createdAt: new Date().toISOString(), // the archive stamps the time
         ranked: rankable(record),
+        dailyOk: record.seedKind === 'daily',
+        unverifiedWhy: null,
+        sent: 'no',
       };
-      save([...load(), run].slice(-KEEP));
+      save([...load(), run]);
       return run;
     },
     async board(mode, scenario, b) {

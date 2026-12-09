@@ -6,6 +6,7 @@ const REASON: Record<CallsignRejection, (c: string) => string> = {
   format: () => '한글·영문·숫자 2–8자로 정하십시오 (공백·기호 불가).',
   reserved: (c) => `“${c}”은(는) 예약된 호출부호입니다.`,
   taken: (c) => `“${c}”은(는) 이미 다른 관측장교가 쓰고 있습니다.`,
+  unavailable: () => '지금은 호출부호를 정할 수 없습니다. 잠시 뒤 다시 하십시오.',
 };
 
 interface Props {

@@ -1,13 +1,13 @@
 // 판 기록 and 임무 요약 field checks, shared by every 기록 보관소 that reads runs it did not just make.
 import type { Effect, GameRecord } from '@sim';
-import type { MissionSummary } from './index';
+import type { MissionSummary, UnverifiedWhy } from './index';
 
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const count = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
 const countOrNull = (x: unknown) => x === null || count(x);
 export const flag = (x: unknown) => typeof x === 'boolean';
 // Stored values are checked as strings before any lookup: a key lookup would coerce, and `{ toString: null }` throws.
-const oneOf = (...xs: string[]) => (x: unknown) => typeof x === 'string' && xs.includes(x);
+export const oneOf = (...xs: string[]) => (x: unknown) => typeof x === 'string' && xs.includes(x);
 // Every field a stored 판 기록 must have, and its type; a missing key fails its check.
 const RECORD: Record<keyof GameRecord, (x: unknown) => boolean> = {
   ticks: count, seed: count, seedKind: oneOf('daily', 'practice'), cleared: flag, clearTick: countOrNull,
@@ -30,3 +30,4 @@ const fits = <K extends string>(x: unknown, keys: readonly K[], check: Record<K,
 /** A 판 기록 of the stored shape: every field there and of its type. */
 export const isRecord = (x: unknown): x is GameRecord => fits(x, RECORD_KEYS, RECORD);
 export const isMission = (x: unknown): x is MissionSummary => fits(x, MISSION_KEYS, MISSION);
+export const isWhy = (x: unknown): x is UnverifiedWhy | null => x === null || oneOf('version', 'replay', 'mismatch')(x);

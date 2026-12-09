@@ -27,9 +27,10 @@ const run = (callsign: string, record: Partial<GameRecord> = {}): Submission => 
 /** A run as the archive kept it before M6 (six keys, the whole 재생 자료), with its own time. */
 const stored = (callsign: string, record: Partial<GameRecord>, createdAt: string, ranked = true) => ({ ...run(callsign, record), createdAt, ranked });
 /** How such a run reads now: the 재생 자료 header only, a daily run passing the 일일 판정, unverified by no one, not sent. */
-const asKept = ({ replay: { inputs, ...header }, ...row }: ReturnType<typeof stored>, dailyOk: boolean): StoredRun => {
-  void inputs;
-  return { ...row, replay: header, dailyOk, unverifiedWhy: null, sent: 'no' };
+const asKept = <R extends { replay: ReplayData }>(row: R, dailyOk: boolean) => {
+  const replay: Partial<ReplayData> = { ...row.replay };
+  delete replay.inputs;
+  return { ...row, replay, dailyOk, unverifiedWhy: null, sent: 'no' };
 };
 const seeded = (runs: unknown[]) => {
   const storage = memoryStorage();
