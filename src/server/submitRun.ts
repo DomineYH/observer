@@ -1,8 +1,11 @@
 // The submit function (#253): refuses what an honest client cannot make, keeps everything else with its 일일 판정 and
 // 재생 검증, and answers with the kept row. Web Request in, Response and the request's log line out; it logs nothing itself.
-import { validateReplay, type GameRecord, type ReplayData, type TerrainData } from '@sim';
-import type { MissionSummary } from '@adapters/index';
+import { SIM_VERSION, STEP_MS, replayRecord, validateReplay, type GameRecord, type ReplayData, type TerrainData } from '@sim';
+import { contentOf } from '@content/lookup';
+import { inRange } from '@content/range';
+import type { MissionSummary, ReplayHeader, SubmitReply, UnverifiedWhy } from '@adapters/index';
 import { RECORD_KEYS, isMission, isObject, isRecord } from '@adapters/runFormat';
+import { dailyOk } from './daily';
 import type { RunKind, RunStore, SubmitLog } from './runStore';
 
 /** The largest body read, in bytes (#253 §4). */
@@ -41,6 +44,31 @@ function parse(body: Record<string, unknown>): Parsed | null {
   return { record, missions, replay: replay.data };
 }
 
+/** 재생 검증 (#253 rows 8–11): null for a 검증된 기록, else why not. Replays without yielding (the sim's buffers are global). */
+async function whyUnverified({ record, replay }: Parsed, terrainOf: SubmitDeps['terrainOf']): Promise<UnverifiedWhy | null> {
+  if (replay.simVersion !== SIM_VERSION) return 'version';
+  let content: ReturnType<typeof contentOf>;
+  try {
+    content = contentOf(replay);
+  } catch {
+    return 'version';
+  }
+  const want = replay.terrain ?? { id: 'mock', version: 1 };
+  const terrain = await terrainOf(replay);
+  if (!terrain || terrain.id !== want.id || terrain.version !== want.version) return 'version';
+  const { scenario, guns, combat } = content;
+  // Bounds the replay's CPU before it starts.
+  if (!inRange(scenario, guns) || replay.totalTicks > (scenario.timeLimitS * 1000) / STEP_MS) return 'replay';
+  let played: ReturnType<typeof replayRecord>;
+  try {
+    played = replayRecord(replay, terrain, scenario, guns, combat);
+  } catch {
+    return 'replay';
+  }
+  if (played.ignored !== 0 || !played.ended) return 'replay';
+  return RECORD_KEYS.every((k) => played.record[k] === record[k]) ? null : 'mismatch';
+}
+
 function readJson(bytes: ArrayBuffer): Record<string, unknown> | null {
   try {
     const x: unknown = JSON.parse(new TextDecoder().decode(bytes));
@@ -77,5 +105,12 @@ export async function submitRun(request: Request, deps: SubmitDeps): Promise<{ r
   if (!run) return answer(400, 'format');
   log.ticks = run.replay.totalTicks;
   log.kind = kindOf(run.record);
-  throw new Error('not built yet');
+  const daily = await dailyOk(run.replay, received);
+  const why = await whyUnverified(run, deps.terrainOf);
+  const createdAt = new Date(received).toISOString();
+  const { ranked } = await store.insert({ userId: user, createdAt, ...run, verified: why === null, dailyOk: daily, unverifiedWhy: why });
+  const header: ReplayHeader & { inputs?: unknown } = { ...run.replay };
+  delete header.inputs;
+  const reply: SubmitReply = { callsign, record: run.record, missions: run.missions, replay: header, createdAt, ranked, dailyOk: daily, unverifiedWhy: why };
+  return answer(200, why, reply);
 }

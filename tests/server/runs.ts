@@ -1,11 +1,18 @@
 // Submissions and requests for the submit tests, built from the goldens in the test (no fixture of their own).
-import { createSim, type ReplayData } from '@sim';
+import { createSim, type ReplayData, type TerrainData } from '@sim';
 import type { Submission } from '@adapters/index';
 import { submissionOf } from '@app/records';
+import { contentOf } from '@content/lookup';
 import { readGolden } from '../golden/golden';
-import { landOf } from '../golden/land';
+import { terrainOf as goldenLand } from '../golden/land';
 
-export { terrainOf } from '../golden/land';
+/** The golden land a header names, made once per land (the deployed function keeps its lands too). */
+const lands = new Map<string, Promise<TerrainData>>();
+export const terrainOf = (d: ReplayData): Promise<TerrainData> => {
+  const key = d.terrain ? `${d.terrain.id}@${d.terrain.version}` : `mock:${d.seed}`;
+  if (!lands.has(key)) lands.set(key, goldenLand(d));
+  return lands.get(key)!;
+};
 
 export const TOKEN = 'token-of-hawk';
 export const USER = 'user-hawk';
@@ -21,7 +28,8 @@ export function submissionOfGolden(file: string): Submission {
  * header first (e.g. its mode). */
 export async function finished(file: string, header: Partial<ReplayData> = {}): Promise<Submission> {
   const d = { ...readGolden(file).replay, ...header };
-  const { terrain, scenario, guns, combat } = await landOf(d);
+  const { scenario, guns, combat } = contentOf(d);
+  const terrain = await terrainOf(d);
   const init = { ...d, terrain, scenario, guns, combat: d.mode === 'combat' ? combat : undefined };
   const sim = createSim(init);
   let i = 0;

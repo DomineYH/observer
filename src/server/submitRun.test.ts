@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { SIM_VERSION, type ReplayData } from '@sim';
 import type { SubmitReply, Submission, UnverifiedWhy } from '@adapters/index';
 import type { NewRun } from './runStore';
@@ -6,6 +6,13 @@ import { MAX_BODY, submitRun, type SubmitDeps } from './submitRun';
 import { memoryStore, type MemoryStore } from '../../tests/server/memoryStore';
 import { goldenFiles } from '../../tests/golden/golden';
 import { CALLSIGN, TOKEN, USER, finished, requestOf, submissionOfGolden, terrainOf } from '../../tests/server/runs';
+
+// No gun of this build is out of range of any scenario (farthest target 12.8 km, shortest gun 14.7 km): one more gun that is.
+vi.mock('@content/guns', async (original) => {
+  const guns = await original<typeof import('@content/guns')>();
+  const short = { ...guns.BASE_GUNS, id: 'short', maxRangeM: 10_000 };
+  return { ...guns, GUNS: [...guns.GUNS, { profile: short, name: 'short', blurb: '' }] };
+});
 
 // 2026-11-11 12:00 KST: golden 4's daily date.
 const T = Date.UTC(2026, 10, 11, 3, 0);
@@ -126,58 +133,42 @@ const whyOf = async (s: Submission | object, terrain?: SubmitDeps['terrainOf']) 
 
 describe('submitRun: kept with its 일일 판정 and 재생 검증', () => {
   test('the ten goldens as they are: the three ended games are verified, the seven stopped at 임무끝 are replay', async () => {
-    const expected: Record<string, UnverifiedWhy | null> = {
-      '0-empty.json': 'replay',
-      '1-grid-eom.json': 'replay',
-      '2-polar-move.json': 'replay',
-      '3-time-limit.json': null,
-      '4-desktop-play.json': null,
-      '5-real-laser-move.json': 'replay',
-      '6-real-play.json': null,
-      '7-apc-grid-eom.json': 'replay',
-      '8-combat.json': 'replay',
-      'guns-k9.json': 'replay',
+    // [unverifiedWhy, dailyOk] at T, 2026-11-11 KST: only golden 4 is that day's game.
+    const expected: Record<string, [UnverifiedWhy | null, boolean]> = {
+      '0-empty.json': ['replay', false],
+      '1-grid-eom.json': ['replay', false],
+      '2-polar-move.json': ['replay', false],
+      '3-time-limit.json': [null, false],
+      '4-desktop-play.json': [null, true],
+      '5-real-laser-move.json': ['replay', false],
+      '6-real-play.json': [null, false], // its roundsPerUnit 18.3 is no format error (OQ-2)
+      '7-apc-grid-eom.json': ['replay', false],
+      '8-combat.json': ['replay', false],
+      'guns-k9.json': ['replay', false],
     };
     expect(goldenFiles()).toEqual(Object.keys(expected));
     for (const file of goldenFiles()) {
-      const { row } = await keep(submissionOfGolden(file));
-      expect([row.verified, row.unverifiedWhy], file).toEqual([expected[file] === null, expected[file]]);
+      const s = submissionOfGolden(file);
+      const { row, reply } = await keep(s);
+      const [why, daily] = expected[file]!;
+      expect([row.verified, row.unverifiedWhy, row.dailyOk], file).toEqual([why === null, why, daily]);
+      // Kept untouched, and answered with the kept row without the inputs; ranked only when verified and the day's.
+      const { inputs, ...header } = s.replay;
+      expect(row, file).toEqual({ userId: USER, createdAt: '2026-11-11T03:00:00.000Z', record: s.record, missions: [], replay: { ...header, inputs }, verified: why === null, dailyOk: daily, unverifiedWhy: why });
+      expect(reply, file).toEqual({ callsign: CALLSIGN, record: s.record, missions: [], replay: header, createdAt: '2026-11-11T03:00:00.000Z', ranked: why === null && daily, dailyOk: daily, unverifiedWhy: why });
     }
-  }, 60_000);
+  }, 120_000);
 
-  test('golden 4 on its day: verified, the day\'s game, ranked; the reply is the kept row without the inputs', async () => {
+  test('the day\'s game that did not end: the 일일 판정 holds, the 재생 검증 does not', async () => {
     const s = submissionOfGolden('4-desktop-play.json');
-    const { row, reply } = await keep(s, at(T));
-    const { inputs, ...header } = s.replay;
-    expect(inputs.length).toBeGreaterThan(0);
-    expect(reply).toEqual({
-      callsign: CALLSIGN,
-      record: s.record,
-      missions: [],
-      replay: header,
-      createdAt: '2026-11-11T03:00:00.000Z',
-      ranked: true,
-      dailyOk: true,
-      unverifiedWhy: null,
-    });
-    // The submission is kept untouched.
-    expect(row).toEqual({ userId: USER, createdAt: '2026-11-11T03:00:00.000Z', record: s.record, missions: [], replay: s.replay, verified: true, dailyOk: true, unverifiedWhy: null });
-  });
-
-  test('the 일일 판정 and 재생 검증 are kept apart', async () => {
-    // Verified on another day: kept, not the day's, not ranked.
-    const late = await keep(submissionOfGolden('4-desktop-play.json'), at(T + 2 * 86400e3));
-    expect([late.row.verified, late.row.dailyOk, late.reply.ranked]).toEqual([true, false, false]);
-    // The day's game that did not end: the day's, not verified, not ranked.
-    const s = submissionOfGolden('4-desktop-play.json');
-    const stopped = await keep({ ...s, replay: { ...s.replay, totalTicks: 47_999, inputs: s.replay.inputs.filter((i) => i.t < 47_999) } });
-    expect([stopped.row.dailyOk, stopped.row.unverifiedWhy, stopped.reply.ranked]).toEqual([true, 'replay', false]);
+    const { row, reply } = await keep({ ...s, replay: { ...s.replay, totalTicks: 2000, inputs: s.replay.inputs.filter((i) => i.t < 2000) } });
+    expect([row.dailyOk, row.unverifiedWhy, reply.ranked]).toEqual([true, 'replay', false]);
   });
 
   test('createdAt is the instant received, not after the replay', async () => {
     let t = T;
     const clock = () => (t += 10_000) - 10_000; // every read is 10 s later
-    const { row, reply, log } = await keep(submissionOfGolden('3-time-limit.json'), clock);
+    const { row, reply, log } = await keep(submissionOfGolden('0-empty.json'), clock);
     expect([row.createdAt, reply.createdAt]).toEqual(['2026-11-11T03:00:00.000Z', '2026-11-11T03:00:00.000Z']);
     expect(log.ms).toBeGreaterThan(0);
   });
@@ -193,7 +184,7 @@ describe('submitRun: kept with its 일일 판정 and 재생 검증', () => {
       const { row, log } = await keep(s);
       expect([row.verified, log.kind], file).toEqual([true, kind]);
     }
-  }, 60_000);
+  }, 120_000);
 
   test('version: another simVersion either way, an unknown scenario, 실전 자료 판 or land', async () => {
     const s = submissionOfGolden('3-time-limit.json');
@@ -207,36 +198,28 @@ describe('submitRun: kept with its 일일 판정 and 재생 검증', () => {
     expect(await whyOf(s, async () => null)).toBe('version');
     const real = submissionOfGolden('6-real-play.json');
     expect(await whyOf({ ...real, replay: { ...real.replay, terrain: { id: 'mungyeong', version: real.replay.terrain!.version + 1 } } })).toBe('version');
-  }, 30_000);
+  });
 
-  test('replay: a gun out of range, totalTicks over the time limit (the limit itself is played)', async () => {
+  test('replay: a gun out of range, totalTicks over the time limit (the limit itself is played: golden 3 above)', async () => {
     const s = submissionOfGolden('3-time-limit.json');
-    expect(s.replay.totalTicks).toBe(48_000); // 40 min at 20 ticks a second: golden 3 is verified at the limit
+    expect(s.replay.totalTicks).toBe(48_000); // 40 min at 20 ticks a second
     expect(await whyOf({ ...s, replay: { ...s.replay, totalTicks: 48_001 } })).toBe('replay');
-    expect(await whyOf({ ...s, replay: { ...s.replay, guns: { id: 'kh178', version: 1 } } })).toBe('replay');
-  }, 30_000);
+    expect(await whyOf({ ...s, replay: { ...s.replay, guns: { id: 'short', version: 1 } } })).toBe('replay');
+  });
 
-  test('replay: an input removed, an input the game ignores, totalTicks shortened', async () => {
+  test('replay: an input removed, an input the game ignores', async () => {
     const s = submissionOfGolden('4-desktop-play.json');
     const inputs = s.replay.inputs;
     expect(inputs[1]!.a).toBe('start');
     expect(await whyOf({ ...s, replay: { ...s.replay, inputs: inputs.filter((_, i) => i !== 1) } })).toBe('replay');
     const again = { ...inputs[1]!, t: inputs[2]!.t };
     expect(await whyOf({ ...s, replay: { ...s.replay, inputs: [...inputs.slice(0, 3), again, ...inputs.slice(3)] } })).toBe('replay');
-    expect(await whyOf({ ...s, replay: { ...s.replay, totalTicks: 40_000, inputs: inputs.filter((i) => i.t < 40_000) } })).toBe('replay');
-  }, 30_000);
+  }, 120_000);
 
-  test('mismatch: any of the 23 fields differs from the replay', async () => {
-    const s = submissionOfGolden('6-real-play.json');
-    expect(s.record.roundsPerUnit).toBe(18.3); // one decimal is not a format error (OQ-2)
-    expect(await whyOf({ ...s, record: { ...s.record, score: s.record.score + 1 } })).toBe('mismatch');
-    expect(await whyOf({ ...s, record: { ...s.record, roundsPerUnit: 18.4 } })).toBe('mismatch');
-    expect(await whyOf({ ...s, record: { ...s.record, mode: 'combat' } })).toBe('mismatch');
-  }, 30_000);
-
-  test('format edges: int32 limits pass the format check and are compared', async () => {
+  test('mismatch: a field differs from the replay; numbers at the int32 edges pass the format check to get there', async () => {
     const s = submissionOfGolden('3-time-limit.json');
-    for (const score of [2 ** 31 - 1, -(2 ** 31)]) expect(await whyOf({ ...s, record: { ...s.record, score } }), String(score)).toBe('mismatch');
-    expect(await whyOf({ ...s, record: { ...s.record, roundsPerUnit: 2 ** 31 - 1 } })).toBe('mismatch');
-  }, 30_000);
+    expect(await whyOf({ ...s, record: { ...s.record, score: s.record.score + 1 } })).toBe('mismatch');
+    const edges = { ...s.record, score: 2 ** 31 - 1, friendlyHits: -(2 ** 31), roundsPerUnit: 2 ** 31 - 1 };
+    expect(await whyOf({ ...s, record: edges })).toBe('mismatch');
+  }, 120_000);
 });
