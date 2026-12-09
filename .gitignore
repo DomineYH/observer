@@ -8,6 +8,8 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 dist-real/
+# 서버 묶음 (npm run build:server)
+api/_lib/
 # 음성 모델 (npm run voice:fetch)
 public/voice/
 
