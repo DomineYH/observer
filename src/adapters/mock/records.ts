@@ -1,6 +1,7 @@
 // 기록 보관소 mock (demo lines 1457–1460, 1495–1503; PRD 10.2): this browser's runs plus fake rows, ranked by board.
-import type { Effect, GameRecord } from '@sim';
-import type { Board, MissionSummary, RankRow, RecordArchive, StoredRun } from '../index';
+import type { GameRecord } from '@sim';
+import type { Board, RankRow, RecordArchive, StoredRun } from '../index';
+import { flag, isMission, isObject, isRecord } from '../runFormat';
 
 const fake = (
   callsign: string,
@@ -51,31 +52,6 @@ const BOARDS: Record<Board, { key: (r: Row) => number; ok: (r: Row) => boolean }
   accuracy: { key: (r) => r.firstErrorAvg!, ok: (r) => r.firstErrorAvg !== null && r.missions > 0 },
 };
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const count = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
-const countOrNull = (x: unknown) => x === null || count(x);
-const flag = (x: unknown) => typeof x === 'boolean';
-// Stored values are checked as strings before any lookup: a key lookup would coerce, and `{ toString: null }` throws.
-const oneOf = (...xs: string[]) => (x: unknown) => typeof x === 'string' && xs.includes(x);
-// Every field a stored 판 기록 must have, and its type; a missing key fails its check.
-const RECORD: Record<keyof GameRecord, (x: unknown) => boolean> = {
-  ticks: count, seed: count, seedKind: oneOf('daily', 'practice'), cleared: flag, clearTick: countOrNull,
-  roundsTotal: count, missions: count, adjustRounds: count, firstErrorAvg: countOrNull, directionErrorAvg: countOrNull,
-  reportAccuracyPct: countOrNull, roundsPerUnit: countOrNull, neutralized: count, combatUnits: count, earlyDefeats: count,
-  friendlyHits: count, friendlyLosses: count, dangerCloseMissed: count, observerLost: flag, postMoves: count,
-  compromised: flag, score: count, mode: oneOf('training', 'standard', 'combat'),
-};
-const RECORD_KEYS = Object.keys(RECORD) as (keyof GameRecord)[];
-const EFFECTS: Record<Effect, true> = { destroyed: true, neutralized: true, ineffective: true }; // the compiler keeps it whole
-// 임무 요약, field by field as RECORD.
-const MISSION: Record<keyof MissionSummary, (x: unknown) => boolean> = {
-  targetNumber: countOrNull, corrections: count, rounds: count, firstError: countOrNull, directionError: countOrNull,
-  rangeCorrections: (x) => Array.isArray(x) && x.every(count),
-  report: (x) => x === null || (typeof x === 'string' && Object.hasOwn(EFFECTS, x)),
-};
-const MISSION_KEYS = Object.keys(MISSION) as (keyof MissionSummary)[];
-const fits = <K extends string>(x: unknown, keys: readonly K[], check: Record<K, (v: unknown) => boolean>) =>
-  isObject(x) && keys.every((k) => check[k](x[k]));
 /** Storage can be edited by hand: only an entry of the stored shape is a run. `isReplay` is the sim's 재생 자료 format
  * check (adapters take sim types only, so the assembly point passes it in). */
 const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is StoredRun =>
@@ -85,9 +61,9 @@ const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is StoredRun =>
   !Number.isNaN(Date.parse(r.createdAt)) &&
   flag(r.ranked) &&
   Array.isArray(r.missions) &&
-  r.missions.every((m) => fits(m, MISSION_KEYS, MISSION)) &&
+  r.missions.every(isMission) &&
   isReplay(r.replay) &&
-  fits(r.record, RECORD_KEYS, RECORD);
+  isRecord(r.record);
 /** 랭킹 자격 (PRD 10.2, ADR 0021): 일일 시드 ended in 표준 or 실전, read off the record itself. */
 const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
 const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
