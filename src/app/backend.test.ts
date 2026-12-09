@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { validateReplay, type GameRecord, type TerrainData } from '@sim';
 import { TerrainLoadError, TERRAIN_FAILURES, VoiceInputError, type TerrainFailure, type TerrainSource } from '@adapters/index';
 import { mockTerrain } from '@adapters/mock/terrain';
@@ -30,15 +30,28 @@ test('조립 지점: 계정·기록 보관소는 쌍이 있을 때만 실제', a
   const KEY = 'sb_publishable_x';
   const isReplay = (x: unknown) => validateReplay(x).ok;
   const unnamed = { callsign: '갈매기', record: { seedKind: 'practice', mode: 'standard' } as GameRecord, missions: [], replay: replayData([]) };
-  for (const [url, key, real] of [[URL, KEY, true], [URL, undefined, false], [undefined, KEY, false], [undefined, undefined, false], [URL, '', false], ['', KEY, false]] as const) {
+  const pick = async (env: { url?: string; key?: string }) => {
     const storage = memoryStorage();
     storage.setItem('observer.callsign', JSON.stringify('참새12')); // the mock 계정's
-    const { account, archive } = await servicesOf({ url, key }, storage, isReplay);
+    const { account, archive } = await servicesOf({ url: env.url, key: env.key }, storage, isReplay);
     await archive.submit(unnamed);
     // Each pair keeps to its own keys (#256 §4).
-    expect([await account.callsign(), [...storage.items.keys()].sort()], `${url} ${key}`).toEqual(
-      real ? [null, ['observer.callsign', 'observer.runs.local']] : ['참새12', ['observer.callsign', 'observer.runs']],
-    );
+    const keys = [...storage.items.keys()].sort();
+    const callsign = await account.callsign();
+    if (callsign === null && keys.join() === 'observer.callsign,observer.runs.local') return 'real';
+    if (callsign === '참새12' && keys.join() === 'observer.callsign,observer.runs') return 'mock';
+    return `${callsign} ${keys.join()}`;
+  };
+  // A build without the pair is mock whatever it is handed: that is what lets the bundler drop the real adapters.
+  expect(await pick({ url: URL, key: KEY })).toBe('mock');
+  vi.stubEnv('VITE_SUPABASE_URL', URL);
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', KEY);
+  try {
+    expect(await pick({ url: URL, key: KEY })).toBe('real');
+    for (const [url, key] of [[URL, undefined], [undefined, KEY], [undefined, undefined], [URL, ''], ['', KEY]])
+      expect(await pick({ url, key }), `${url} ${key}`).toBe('mock');
+  } finally {
+    vi.unstubAllEnvs();
   }
   // Without browser storage: the callsign lives for the page, and a run that cannot be kept is the 저장 실패.
   const { account, archive } = await servicesOf({ url: undefined, key: undefined }, null, isReplay);
