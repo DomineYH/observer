@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { SIM_VERSION, type ReplayData } from '@sim';
 import type { SubmitReply, Submission, UnverifiedWhy } from '@adapters/index';
 import type { NewRun, SubmitLog } from './runStore';
-import { MAX_BODY, submitRun, type SubmitDeps } from './submitRun';
+import { submitRun, type SubmitDeps } from './submitRun';
 import { memoryStore, type MemoryStore } from '../../tests/server/memoryStore';
 import { goldenFiles } from '../../tests/golden/golden';
 import { CALLSIGN, TOKEN, USER, finished, requestOf, submissionOfGolden, terrainOf } from '../../tests/server/runs';
@@ -79,16 +79,16 @@ describe('submitRun: refused before anything is stored', () => {
     expect([r.status, r.log.why, r.log.user, r.rows.length]).toEqual([403, 'profile', 'user-new', 0]);
   });
 
-  test('413: a body of exactly 2 MiB is read, one byte more is not', async () => {
-    expect(MAX_BODY).toBe(2 * 1024 * 1024);
+  test('413: a body of exactly 4 MiB is read, one byte more is not', async () => {
+    // 4 MiB, under Vercel's 4.5 MB request limit (raised from 2 MiB by the measured 입력 기록 sizes).
     const json = JSON.stringify(NOT_A_RUN);
     const padded = (bytes: number) => json.slice(0, -1) + ' '.repeat(bytes - json.length) + '}';
-    const atLimit = await send(requestOf(padded(MAX_BODY)));
+    const atLimit = await send(requestOf(padded(4_194_304)));
     expect([atLimit.status, atLimit.log.why]).toEqual([400, 'format']);
-    const over = await send(requestOf(padded(MAX_BODY + 1)));
+    const over = await send(requestOf(padded(4_194_305)));
     expect([over.status, over.log.why, over.rows.length]).toEqual([413, 'size', 0]);
-    // Bytes, not characters: 한 is three bytes.
-    const wide = await send(requestOf(`{"x":"${'한'.repeat(MAX_BODY / 3)}"}`));
+    // Bytes, not characters: 한 is three bytes (1 398 102 of them are 4 194 306 bytes, 8 more with the braces).
+    const wide = await send(requestOf(`{"x":"${'한'.repeat(1_398_102)}"}`));
     expect(wide.status).toBe(413);
   });
 
