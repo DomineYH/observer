@@ -27,6 +27,12 @@ export function functionUp(post: Seen): Verdict {
   return fail(`뜻밖의 ${post.status}: 사용자 토큰 없는 POST는 401이어야 한다`);
 }
 
+/** The bundle files `text` (the file at `name`, from the site root) loads: `assets/…` paths, and the relative imports
+ * chunks use for one another. */
+export function assetsIn(_name: string, text: string): string[] {
+  return [...new Set(text.match(/assets\/[\w.-]+\.(?:js|css)/g) ?? [])];
+}
+
 // The prefix alone is not a key: supabase-js itself contains "sb_secret_" to tell key kinds apart.
 const SECRET = /sb_secret_[A-Za-z0-9_-]{8,}/;
 
