@@ -131,8 +131,9 @@ export interface RankRow {
 export interface RecordArchive {
   submit(s: Submission): Promise<StoredRun>;
   /** One board's ranked runs and the fake rows: the best one per callsign, best first, at most 20. The scenario is the
-   * 재생 자료 header's id, the mode the 판 기록's; versions are not looked at. */
-  board(mode: RankedMode, scenario: string, b: Board): Promise<RankRow[]>;
+   * 재생 자료 header's id, the mode the 판 기록's; versions are not looked at. With `day` (a seed date, YYYYMMDD) the
+   * 일일 보드: that day's runs only; without it 전체 기간. */
+  board(mode: RankedMode, scenario: string, b: Board, day?: number): Promise<RankRow[]>;
   /** This browser's runs, newest first. */
   mine(): Promise<StoredRun[]>;
 }

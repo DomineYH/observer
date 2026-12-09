@@ -147,15 +147,16 @@ export function mockArchive(storage: Pick<Storage, 'getItem' | 'setItem'>, isRep
       save([...load(), run]);
       return run;
     },
-    async board(mode, scenario, b) {
+    async board(mode, scenario, b, day) {
       const { key, ok } = BOARDS[b];
       const mine = load()
         // Not the stored flag (storage can be edited); the mode from the 판 기록, the scenario from the 재생 자료 header.
         .filter((r) => rankable(r.record) && r.record.mode === mode && r.replay.scenario.id === scenario)
+        .filter((r) => day === undefined || r.record.seed === day)
         .map((r): RankRow => ({ callsign: r.callsign, fake: false, createdAt: r.createdAt, record: r.record }));
       // Each callsign's best run (the earlier of a tie), then best first and, on a tie, the earlier run first.
       const best = new Map<string, RankRow>();
-      const fakes = mode === 'standard' && FAKE_BOARDS.includes(scenario) ? FAKE_RUNS : [];
+      const fakes = day === undefined && mode === 'standard' && FAKE_BOARDS.includes(scenario) ? FAKE_RUNS : [];
       for (const r of [...fakes, ...mine].filter((r) => ok(r.record)).sort(byTime)) {
         const held = best.get(r.callsign);
         if (!held || key(r.record) < key(held.record)) best.set(r.callsign, r);
