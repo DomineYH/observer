@@ -46,7 +46,7 @@ shape() {
       case ${2#https://} in *[!a-z0-9]*.supabase.co | .supabase.co) return 1 ;; esac ;;
     https_url) case $2 in https://?*) ;; *) return 1 ;; esac
       host=${2#https://}
-      case ${host%/} in *[!A-Za-z0-9.-]* | .* | *.) return 1 ;; esac ;;
+      case ${host%/} in '' | *[!A-Za-z0-9.-]* | .* | *.) return 1 ;; esac ;;
     token) [ "${#2}" -ge 16 ] || return 1
       case $2 in *[!A-Za-z0-9_-]*) return 1 ;; esac ;;
     *) return 1 ;;
@@ -60,7 +60,10 @@ need() {
     [ -z "$v" ] || say "꼴이 맞지 않다 ($2). 다시 붙여 넣을 것"
     printf '  %s ' "$3"
     if [ -n "${4:-}" ] && [ -t 0 ]; then
-      stty -echo; read -r v || v=''; stty echo; printf '\n'
+      # Ctrl-C or a failed read must not leave the terminal silent.
+      trap 'stty echo' EXIT
+      trap 'exit 130' INT
+      stty -echo; read -r v || fail '입력이 끝났다'; stty echo; printf '\n'
     else
       read -r v || fail '입력이 끝났다'
     fi
