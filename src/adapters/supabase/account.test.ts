@@ -70,6 +70,19 @@ test('실제 계정: 호출부호 신청은 8초까지 기다린다', async () =
   }
 });
 
+test('실제 계정: 8초가 지나 unavailable이 된 신청은 호출부호를 바꾸지 않는다', async () => {
+  for (const late of ['signIn', 'setCallsign'] as const) {
+    const { fake, account } = setup();
+    fake.delayMs[late] = 8001;
+    const claim = account.claim('참새12');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await claim, late).toEqual({ ok: false, reason: 'unavailable' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fake.profiles.size, late).toBe(0);
+    expect(await account.callsign(), late).toBeNull();
+  }
+});
+
 test('실제 계정: 세션이 없으면 묻지 않고 null', async () => {
   const { fake, storage, account } = setup();
   storage.setItem(SAVED, JSON.stringify('참새12')); // a value from an earlier session does not count without one

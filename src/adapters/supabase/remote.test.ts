@@ -14,12 +14,30 @@ import { supabaseRemote } from './remote';
 const sdk = vi.hoisted(() => ({
   getSession: (): Promise<unknown> => Promise.resolve({ data: { session: null }, error: null }),
   profile: (): Promise<unknown> => Promise.resolve({ data: null, error: null }),
+  signIn: (): Promise<unknown> => Promise.resolve({ data: { user: { id: 'user-1' } }, error: null }),
+  /** The profile writes asked, and the abort signal each was given. */
+  upserts: [] as { row: unknown; signal?: AbortSignal }[],
 }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
-    auth: { getSession: () => sdk.getSession() },
+    auth: { getSession: () => sdk.getSession(), signInAnonymously: () => sdk.signIn() },
     from: () => {
-      const query = { select: () => query, eq: () => query, maybeSingle: () => sdk.profile() };
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: () => sdk.profile(),
+        upsert(row: unknown) {
+          const asked: (typeof sdk.upserts)[number] = { row };
+          sdk.upserts.push(asked);
+          // A write that answers only when it is aborted, as fetch does.
+          return {
+            abortSignal: (signal: AbortSignal) => (
+              (asked.signal = signal),
+              new Promise((r) => signal.addEventListener('abort', () => r({ error: { code: '20', message: 'AbortError' } })))
+            ),
+          };
+        },
+      };
       return query;
     },
   }),
@@ -81,4 +99,23 @@ test('세션 초기화가 멈추면 2초 뒤 시작한다: 확인 값이 없으�
   const read = supabaseAccount(supabaseRemote('https://project.invalid', 'key'), memoryStorage()).callsign();
   await vi.advanceTimersByTimeAsync(2000);
   expect(await read).toBeNull();
+});
+
+test('8초가 지나면 호출부호 쓰기는 시작하지 않고, 이미 간 쓰기는 끊는다', async () => {
+  sdk.getSession = async () => ({ data: { session: null }, error: null });
+  sdk.signIn = () => after(8001, { data: { user: { id: 'user-1' } }, error: null });
+  sdk.upserts = [];
+  const late = supabaseAccount(supabaseRemote('https://project.invalid', 'key'), memoryStorage()).claim('참새12');
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(await late).toEqual({ ok: false, reason: 'unavailable' });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sdk.upserts).toEqual([]);
+
+  sdk.getSession = async () => ({ data: { session: SESSION }, error: null });
+  const stalled = supabaseAccount(supabaseRemote('https://project.invalid', 'key'), memoryStorage()).claim('참새12');
+  await vi.advanceTimersByTimeAsync(7999);
+  expect(sdk.upserts.map((u) => [u.row, u.signal?.aborted])).toEqual([[{ id: 'user-1', callsign: '참새12' }, false]]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await stalled).toEqual({ ok: false, reason: 'unavailable' });
+  expect(sdk.upserts[0]!.signal?.aborted).toBe(true);
 });
