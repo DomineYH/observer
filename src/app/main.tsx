@@ -426,8 +426,8 @@ function App() {
           <QualityPicker quality={quality} onQuality={setQuality} />
           <SoundToggles sound={sound} voiceInput={narrow ? undefined : { setting: voiceInput, toggle: voiceSetting.toggle }} />
           <div>
-            {/* M1 has only the mock backend: callsigns and records stay in this browser. */}
-            <CallsignForm callsign={callsign} editable={phase === 'prep'} claim={claim} /> <output aria-live="off" aria-label="연결">오프라인</output>
+            {/* Where records go (#262 §5), not a live connection state: this browser on the mock, the server on the real build. */}
+            <CallsignForm callsign={callsign} editable={phase === 'prep'} claim={claim} /> <output aria-live="off" aria-label="연결">{remote ? '서버' : '오프라인'}</output>
           </div>
           <span>
             시드 <output aria-live="off" aria-label="시드">{seedKind === 'daily' ? '일일' : '연습'} {seed}</output>
