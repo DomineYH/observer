@@ -94,7 +94,7 @@ const keptOf = (r: Stored): StoredRun => ({
 });
 
 /** This browser's kept runs under one key. load: oldest first, runs of a stored shape only, each in the kept shape.
- * save: the newest 20; a full storage drops the oldest first; a run that does not fit alone throws. */
+ * save: the newest 20 (none empties the key); a full storage drops the oldest first; a run that does not fit alone throws. */
 export function browserRuns(storage: Pick<Storage, 'getItem' | 'setItem'>, key: string, isReplay: (x: unknown) => boolean) {
   // Each run alone: one that fails or throws while checked is dropped without emptying the archive.
   const valid = (r: unknown): r is Stored => {
@@ -115,6 +115,7 @@ export function browserRuns(storage: Pick<Storage, 'getItem' | 'setItem'>, key: 
     },
     save(runs: StoredRun[]): void {
       const kept = runs.slice(-KEEP);
+      if (kept.length === 0) return storage.setItem(key, '[]');
       for (let from = 0; from < kept.length; from++) {
         try {
           return storage.setItem(key, JSON.stringify(kept.slice(from)));
