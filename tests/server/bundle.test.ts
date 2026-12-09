@@ -100,6 +100,31 @@ test.for([
   }
 });
 
+test('제출 한도의 창은 꼭 60 000 ms 전의 판도 센다 (.gte): the deployed store asks PostgREST for created_at >= now − 60 s', { timeout: 30_000 }, async () => {
+  const server = await withServer();
+  const asked: URL[] = [];
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(T);
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    asked.push(url);
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: USER });
+    if (url.pathname === '/rest/v1/profiles') {
+      const one = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {})).get('accept')?.includes('object');
+      return Response.json(one ? { callsign: CALLSIGN } : [{ callsign: CALLSIGN }]);
+    }
+    return new Response(null, { status: 500 }); // the count and anything after: this test stops at the window
+  });
+  try {
+    await printed(() => server.default.fetch(requestOf(submissionOfGolden('0-empty.json'))));
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+  const count = asked.find((u) => u.pathname === '/rest/v1/runs');
+  expect(count?.searchParams.get('created_at')).toBe(`gte.${new Date(T - 60_000).toISOString()}`);
+});
+
 test('요청마다 한 줄: the printed line is the log submitRun returned, and nothing else is printed', { timeout: 30_000 }, async () => {
   const { response, lines, errors } = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store: storeOf(), now: () => T, terrainOf }));
   expect(response.status).toBe(200);
