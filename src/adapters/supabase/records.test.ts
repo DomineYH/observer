@@ -100,16 +100,28 @@ test('실제 보관소: 보내기가 실패하면 이 브라우저에 sent faile
   }
 });
 
-test('실제 보관소: 제출은 30초까지 기다린다', async () => {
-  for (const [ms, sent] of [
-    [29_999, 'yes'],
-    [30_000, 'failed'],
+test('실제 보관소: 토큰을 얻지 못하면 호출부호가 있는 판은 sent failed (다시 보낼 수 있다)', async () => {
+  const { fake, storage, archive } = named();
+  fake.failing.add('token');
+  expect((await archive.submit(run())).sent).toBe('failed');
+  expect(fake.calls).toEqual([]);
+  expect(scoresOf(kept(storage))).toEqual([[2000, 'failed']]);
+});
+
+test('실제 보관소: 제출은 토큰 얻기를 포함해 30초까지 기다린다', async () => {
+  for (const [tokenMs, postMs, sent] of [
+    [0, 29_999, 'yes'],
+    [0, 30_000, 'failed'],
+    [10_000, 19_999, 'yes'],
+    [10_000, 20_000, 'failed'],
+    [30_000, 0, 'failed'],
   ] as const) {
     const { fake, archive } = named();
-    fake.delayMs.post = ms;
+    fake.delayMs.token = tokenMs;
+    fake.delayMs.post = postMs;
     const r = archive.submit(run());
     await vi.advanceTimersByTimeAsync(30_000);
-    expect((await r).sent, String(ms)).toBe(sent);
+    expect((await r).sent, `${tokenMs} + ${postMs}`).toBe(sent);
   }
 });
 
@@ -135,6 +147,16 @@ test('실제 보관소: 다시 보내기가 성공하면 그 판의 로컬 행�
     [1000, 'failed', '03:01'],
     [1500, 'failed', '03:02'],
   ]);
+});
+
+test('실제 보관소: 유일한 못 보낸 판을 다시 보내면 이 브라우저의 행이 비워진다', async () => {
+  const { fake, storage, archive } = named();
+  fake.failing.add('post');
+  await archive.submit(run());
+  expect(scoresOf(kept(storage))).toEqual([[2000, 'failed']]);
+  fake.failing.clear();
+  expect((await archive.submit(run())).sent).toBe('yes');
+  expect(kept(storage)).toEqual([]);
 });
 
 test('실제 보관소: 저장도 못 하면 던진다', async () => {
