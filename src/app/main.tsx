@@ -395,7 +395,14 @@ function App() {
           replay={ended.replay}
           briefing={briefing}
           remote={remote}
-          onResend={() => submitted && resend(submitted, archive, (r) => (result = r))}
+          onResend={() =>
+            // told at once, not at the next publish: the button is gone before a second press can send twice
+            submitted &&
+            resend(submitted, archive, (r) => {
+              result = r;
+              listeners.forEach((l) => l());
+            })
+          }
           lines={lines}
           laserLimit={init.combat?.numbers.laserLimit}
           tutorial={
