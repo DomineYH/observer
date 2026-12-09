@@ -393,6 +393,7 @@ function App() {
           saved={ended.saved}
           replay={ended.replay}
           briefing={briefing}
+          remote={remote}
           lines={lines}
           laserLimit={init.combat?.numbers.laserLimit}
           tutorial={

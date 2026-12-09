@@ -233,7 +233,7 @@ test('실전: 강평의 실전 한 줄 — 쓴 레이저·틀린 복창·적 포
   expect(data.inputs.filter((i) => i.a === 'lase')).toHaveLength(5);
   expect(combatLine(sim.state, lines, limit)).toBe('실전: 쓴 레이저 5/5 · 틀린 복창 1회 · 적 포병 사격 1회 · 진지 변환 1회');
   const shown = text(
-    <Debrief state={sim.state} record={sim.record()} grid={terrain.grid} callsign="참새12" saved="pending" replay={data} briefing={BASE.briefing} remote={false} lines={lines} laserLimit={limit} />,
+    <Debrief state={sim.state} record={sim.record()} grid={terrain.grid} callsign="참새12" saved="pending" replay={data} briefing={BASE.briefing} lines={lines} laserLimit={limit} />,
   );
   expect(shown).toContain('실전: 쓴 레이저 5/5 · 틀린 복창 1회 · 적 포병 사격 1회 · 진지 변환 1회');
   expect(shown.find((l) => l.includes('관측소 이동'))).toContain(`관측소 이동 ${sim.record().postMoves}회`); // stays on its own line
@@ -282,7 +282,6 @@ test('튜토리얼: 사후강평은 비저장 안내·미리보기 생략·완�
       saved="tutorial"
       replay={data}
       briefing={BASE.briefing}
-      remote={false}
       tutorial={{ status: 'complete', onRestart, onExit }}
     />
   );
@@ -303,7 +302,6 @@ test('튜토리얼: 사후강평은 비저장 안내·미리보기 생략·완�
       saved: 'tutorial',
       replay: data,
       briefing: BASE.briefing,
-      remote: false,
       tutorial: { status: 'complete', onRestart, onExit },
     }),
   );
@@ -321,7 +319,6 @@ test('튜토리얼: 사후강평은 비저장 안내·미리보기 생략·완�
       callsign="참새12"
       saved="tutorial"
       briefing={BASE.briefing}
-      remote={false}
       tutorial={{ status: 'incomplete', onRestart, onExit }}
     />
   );
