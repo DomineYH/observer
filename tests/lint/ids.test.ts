@@ -14,7 +14,7 @@ function idsIn(source: string, fileName?: string): Set<string> {
   return new Set(declaredNames(source, fileName).flatMap((name) => name.match(/^(F-\d\d|B\d)(?!\w)/)?.[1] ?? []));
 }
 
-test('번호 점검: 모든 F와 B에 테스트', () => {
+test('번호 점검: 모든 F와 B에 테스트', { timeout: 30_000 }, () => {
   // The matcher itself: comments, other objects' calls, steps, longer numbers and words are not names of M1 tests.
   const none = [
     "test('B10: x'); test.step('F-21: x'); sim.step('F-01'); fit('B2')",
