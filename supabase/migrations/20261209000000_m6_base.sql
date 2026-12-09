@@ -82,3 +82,13 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function public.board_rows from public;
 grant execute on function public.board_rows to anon, authenticated;
+
+-- Clears anonymous users who never got a callsign (#251 §1); pg_cron runs it (20261209000100_m6_cron.sql). Only those
+-- older than 24 hours (OQ-10), so a user in the middle of their first claim is not removed. They have no runs.
+create function public.purge_unnamed_users() returns void
+language sql security definer set search_path = '' as $$
+  delete from auth.users u
+  where u.is_anonymous and u.created_at < now() - interval '24 hours'
+    and not exists (select 1 from public.profiles p where p.id = u.id)
+$$;
+revoke execute on function public.purge_unnamed_users from public, anon, authenticated;
