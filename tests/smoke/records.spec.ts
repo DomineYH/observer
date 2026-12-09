@@ -3,7 +3,7 @@ import { replay, validateReplay } from '../../src/sim/index';
 import { mockTerrain } from '../../src/adapters/mock/terrain/index';
 import { BASE_GUNS } from '../../src/content/guns';
 import { BASE_SCENARIO } from '../../src/content/scenarios/base';
-import { fireOnOwnPost, mapPixels, settledMap, speedTo, standardGame } from './helpers';
+import { everyControlNamed, fireOnOwnPost, mapPixels, settledMap, speedTo, standardGame } from './helpers';
 
 // A real 재생 자료 and 임무 요약 (one 바로 효력사 on the flat test terrain, built once with tests/acceptance/session.ts).
 const REPLAY = {"format":1,"simVersion":15,"seed":20261106,"seedKind":"daily","scenario":{"id":"base","version":1},"guns":{"id":"base","version":1},"weather":{"visibilityM":24000,"cloudPct":15,"windFromDeg":285,"windSpeedTenthMs":26,"tempTenthC":94,"precipTenthMmH":0,"pressureHpa":1023,"humidityPct":48},"mode":"standard","stepMs":50,"inputs":[{"t":0,"a":"start","v":[320,320]},{"t":1,"a":"pos_skip"},{"t":110,"a":"call","v":["ffe"]},{"t":186,"a":"loc","v":["grid",4080,3080]},{"t":241,"a":"desc","v":[3,"none","ready",0,"unknown"]},{"t":1861,"a":"eom","v":["ineffective"]}],"totalTicks":1862};
@@ -126,6 +126,9 @@ test('랭킹: 표준을 눌러 시작한 일일 판은 집계된다', async ({ p
   const { board, mine } = await openBoards(page);
   await expect(board).toHaveCount(1);
   expect((await cells(mine)).slice(1, 3)).toEqual(['갈매기', '표준']);
+  expect((await cells(mine)).at(-1)).toBe('랭킹 집계');
+  await page.getByRole('dialog', { name: '랭킹' }).getByRole('button', { name: '전체 기간', exact: true }).click();
+  await expect(board).toHaveCount(1);
 });
 
 test('랭킹: 손대지 않은 일일 판은 훈련 기록이다', async ({ page }) => {
@@ -135,6 +138,7 @@ test('랭킹: 손대지 않은 일일 판은 훈련 기록이다', async ({ page
   const { board, mine } = await openBoards(page);
   await expect(board).toHaveCount(0);
   expect((await cells(mine)).slice(1, 3)).toEqual(['갈매기', '훈련']);
+  expect((await cells(mine)).at(-1)).toBe('—');
 });
 
 test('F-31: 미리보기는 재생 자료 형식 그대로 — 실제 화면', async ({ page }) => {
@@ -160,7 +164,7 @@ test('F-31: 미리보기는 재생 자료 형식 그대로 — 실제 화면', a
   await page.getByRole('button', { name: '랭킹' }).click();
   const mine = page.getByRole('dialog', { name: '랭킹' }).getByRole('row').filter({ hasText: '관측반 손실' });
   await expect(mine).toHaveCount(1);
-  expect((await cells(mine)).slice(1)).toEqual(['갈매기', '연습', '관측반 손실', '—', rounds, String(again.record.firstErrorAvg ?? '—'), score]);
+  expect((await cells(mine)).slice(1)).toEqual(['갈매기', '연습', '관측반 손실', '—', rounds, String(again.record.firstErrorAvg ?? '—'), score, '—']);
 });
 
 test('F-30: 랭킹 자격 — 실제 화면', async ({ page }) => {
@@ -170,6 +174,7 @@ test('F-30: 랭킹 자격 — 실제 화면', async ({ page }) => {
     stored('연습생', { seedKind: 'practice' }, '2026-11-03T09:00:00.000Z'),
   ]);
   const { dialog, errors } = await openRanking(page);
+  await dialog.getByRole('button', { name: '전체 기간', exact: true }).click();
   const boardRow = (name: string) => dialog.getByRole('table').first().getByRole('row').filter({ hasText: name });
   // Each board: the standard · daily run tops it with its value; the training and practice runs are on none.
   const tabs: [string, string][] = [['종합', '5000점'], ['섬멸 시간', '16:40'], ['사용 탄', '30발'], ['정확도', '20 m · 보고 100%']];
@@ -202,6 +207,7 @@ test('F-31: 제출한 기록이 랭킹에 보인다 — 모양이 틀린 저장 
     stored('멀쩡'),
   ]);
   const { dialog, errors } = await openRanking(page);
+  await dialog.getByRole('button', { name: '전체 기간', exact: true }).click();
   await expect(dialog.getByRole('table').first().getByRole('row').filter({ hasText: '멀쩡' })).toHaveCount(1);
   await expect(dialog.getByRole('table').nth(1).getByRole('row')).toHaveCount(2); // header + the one valid run
   await expect(dialog).not.toContainText('깨진');
@@ -215,6 +221,7 @@ test('F-31: 제출한 기록이 랭킹에 보인다 — 저장된 문자열은 �
   // Storage edited by hand: a run under a callsign with markup, which the rules never let through.
   await seed(page, [stored('<b>x</b>')]);
   const { dialog } = await openRanking(page);
+  await dialog.getByRole('button', { name: '전체 기간', exact: true }).click();
   const rows = dialog.getByRole('row');
   await expect(rows.filter({ hasText: '<b>x</b>' })).toHaveCount(2); // on the board and in 내 기록, as characters
   await expect(rows.filter({ hasText: '<b>x</b>' }).first()).toContainText('1<b>x</b>5000점');
@@ -258,4 +265,113 @@ test('F-30: 기상 변경은 판을 새로 만든다 — 전송 데이터', asyn
   const again = replay(checked.data, await mockTerrain.load(checked.data.seed), BASE_SCENARIO, BASE_GUNS);
   expect(again.ignored).toBe(0);
   expect(again.record.observerLost).toBe(true);
+});
+
+test('랭킹: 일일 보드로 열리고 전체 기간으로 오가며 내 기록의 상태 칸을 보인다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-06T12:00:00+09:00'));
+  await seed(page, [
+    stored('어제병', { seed: 20261105 }, '2026-11-05T09:00:00.000Z'),
+    stored('오늘병', { seed: 20261106 }, '2026-11-06T01:00:00.000Z'),
+    { ...stored('연습병', { seed: 20261106, seedKind: 'practice' }, '2026-11-06T02:00:00.000Z'), ranked: false },
+  ]);
+  await page.goto('/');
+  // Switch to 표준 before opening the dialog so software 3D preview does not slow down everyControlNamed.
+  await page.getByRole('button', { name: '표준', exact: true }).click();
+  await page.getByRole('button', { name: '랭킹' }).click();
+  const dialog = page.getByRole('dialog', { name: '랭킹' });
+  await expect(dialog).toBeVisible();
+
+  const dailyBtn = dialog.getByRole('button', { name: '일일', exact: true });
+  const allBtn = dialog.getByRole('button', { name: '전체 기간', exact: true });
+  await expect(dailyBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(allBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog).toContainText('표준 모드 · 11-06 일일 시드 기록만 집계 · 호출부호당 최고 기록 1개');
+  await expect(dialog).not.toContainText('목업 표시는 가상의 예시 데이터입니다.');
+  await expect(dialog.getByRole('button', { name: '보병 중대', exact: true })).toHaveCount(0);
+
+  const boardTable = dialog.getByRole('table').first();
+  await expect(boardTable.getByRole('row').filter({ hasText: '오늘병' })).toHaveCount(1);
+  await expect(boardTable.getByRole('row').filter({ hasText: '어제병' })).toHaveCount(0);
+  await expect(boardTable.getByRole('row').filter({ hasText: '연습병' })).toHaveCount(0);
+  await expect(boardTable.getByRole('row').filter({ hasText: '목업' })).toHaveCount(0);
+
+  // Empty daily combat board shows mock empty text and no mock notice.
+  await dialog.getByRole('button', { name: '실전', exact: true }).click();
+  await expect(dialog).toContainText('실전 모드 · 11-06 일일 시드 기록만 집계 · 호출부호당 최고 기록 1개');
+  await expect(dialog).toContainText('아직 기록이 없습니다');
+  await expect(dialog).not.toContainText('목업 표시는 가상의 예시 데이터입니다.');
+
+  // Switching to 전체 기간 on 표준 shows today's run, yesterday's run, 12 fake rows, and the mock notice.
+  await dialog.getByRole('button', { name: '표준', exact: true }).click();
+  await allBtn.click();
+  await expect(allBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(dailyBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog).toContainText('표준 모드·일일 시드 기록만 집계 · 호출부호당 최고 기록 1개 · 목업 표시는 가상의 예시 데이터입니다.');
+  await expect(boardTable.getByRole('row').filter({ hasText: '오늘병' })).toHaveCount(1);
+  await expect(boardTable.getByRole('row').filter({ hasText: '어제병' })).toHaveCount(1);
+  await expect(boardTable.getByRole('row').filter({ hasText: '목업' })).toHaveCount(12);
+
+  // 내 기록: 9 columns ending with 상태, showing 랭킹 집계 / —.
+  const mineTable = dialog.getByRole('table').nth(1);
+  expect(await mineTable.getByRole('columnheader').allTextContents()).toEqual([
+    '일시',
+    '호출부호',
+    '모드',
+    '결과',
+    '시간',
+    '탄',
+    '초탄 오차',
+    '점수',
+    '상태',
+  ]);
+  const mineRows = mineTable.getByRole('row');
+  await expect(mineRows).toHaveCount(4);
+  const statuses = await Promise.all([1, 2, 3].map(async (i) => (await cells(mineRows.nth(i))).at(-1)));
+  expect(statuses).toEqual(['—', '랭킹 집계', '랭킹 집계']);
+  await everyControlNamed(page);
+});
+
+test('랭킹: 좁은 화면 390 px에서 내 기록 9열의 상태 칸이 창 안에 든다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, [
+    stored('표준병', { seed: 20261106 }, '2026-11-06T01:00:00.000Z'),
+    {
+      ...stored('여덟글자호출부호', { seed: 20261106, seedKind: 'practice', cleared: false, clearTick: null, observerLost: true }, '2026-11-06T02:00:00.000Z'),
+      replay: { ...REPLAY, guns: { id: 'k9', version: 1 } },
+      ranked: false,
+    },
+    {
+      ...stored('검증실패', { seed: 20261106 }, '2026-11-06T03:00:00.000Z'),
+      ranked: false,
+      unverifiedWhy: 'mismatch',
+      sent: 'yes',
+    },
+  ]);
+  await page.goto('/?seed=20261106');
+  await page.getByRole('button', { name: '메뉴', exact: true }).click();
+  await page.getByRole('button', { name: '랭킹' }).click();
+  const dialog = page.getByRole('dialog', { name: '랭킹' });
+  await expect(dialog).toBeVisible();
+  const mineTable = dialog.getByRole('table').nth(1);
+  await expect(mineTable.getByRole('row')).toHaveCount(4);
+
+  const box = await dialog.evaluate((d) => {
+    const dr = d.getBoundingClientRect();
+    const mine = d.querySelectorAll('table')[1]!;
+    const th = mine.querySelector('thead th:last-child')!.getBoundingClientRect();
+    const td = mine.querySelector('tbody tr td:last-child')!.getBoundingClientRect();
+    return {
+      dialogRight: dr.right,
+      clientWidth: d.clientWidth,
+      scrollWidth: d.scrollWidth,
+      thRight: th.right,
+      tdRight: td.right,
+      statusText: mine.querySelector('tbody tr td:last-child')!.textContent,
+    };
+  });
+  expect(box.statusText).toBe('검증 안 됨(mismatch)');
+  expect(box.dialogRight).toBeLessThanOrEqual(390);
+  expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+  expect(box.thRight).toBeLessThanOrEqual(box.dialogRight);
+  expect(box.tdRight).toBeLessThanOrEqual(box.dialogRight);
 });

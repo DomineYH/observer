@@ -40,7 +40,7 @@ import { TutorialBar } from '@ui/TutorialBar';
 import { TutorialEntry } from '@ui/TutorialEntry';
 import { TutorialOverlay } from '@ui/TutorialOverlay';
 import { moveStarted, postNote, reportError, SKIPPED } from '@ui/post';
-import { battlefieldOf, loadTerrain, selectBackend, servicesOf, voiceCreditsOf, voiceInputOf } from './backend';
+import { battlefieldOf, loadTerrain, remote, selectBackend, servicesOf, voiceCreditsOf, voiceInputOf } from './backend';
 import { bootScreen } from './boot';
 import type { WeatherPreset } from '@adapters/index';
 import { mockWeather } from '@adapters/mock/weather';
@@ -432,7 +432,7 @@ function App() {
           <span>
             기상 <output aria-live="off" aria-label="기상">{weatherChip(init.weather)}</output>
           </span>
-          <RankingDialog archive={archive} callsign={callsign} mode={mode} today={todays} scenarios={candidates} placements={PLACEMENTS} />
+          <RankingDialog archive={archive} callsign={callsign} mode={mode} today={todays} day={today} remote={remote} scenarios={candidates} placements={PLACEMENTS} />
         </HeadBand>
         <div className="sr-only">
           <TickCounter tick={tick} />
