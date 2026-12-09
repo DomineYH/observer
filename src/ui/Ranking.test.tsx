@@ -366,8 +366,10 @@ test('랭킹: 일일·전체 기간 단추, 설명 줄, 예시 안내, 빈 보�
   expect(mineHead).toBeGreaterThan(0);
   const mineRows = mineLines.slice(mineHead + 1);
   expect(mineRows).toHaveLength(10);
-  expect(mineRows.map((l) => l.split(' | ')[1])).toEqual(['유저1', '유저2', '유저3', '유저4', '유저5', '유저6', '유저7', '유저8', '유저9', '유저10']);
-  expect(mineRows.map((l) => l.split(' | ')[8])).toEqual([
+  const cols = mineRows.map((l) => l.replace(/ \|$/, '').split(' | '));
+  expect(cols.every((c) => c.length === 9)).toBe(true);
+  expect(cols.map((c) => c[1])).toEqual(['유저1', '유저2', '유저3', '유저4', '유저5', '유저6', '유저7', '유저8', '유저9', '유저10']);
+  expect(cols.map((c) => c[8])).toEqual([
     '못 보냄',
     '보내지 않음',
     '검증 안 됨(version)',
