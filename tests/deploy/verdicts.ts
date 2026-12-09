@@ -29,8 +29,10 @@ export function functionUp(post: Seen): Verdict {
 
 /** The bundle files `text` (the file at `name`, from the site root) loads: `assets/…` paths, and the relative imports
  * chunks use for one another. */
-export function assetsIn(_name: string, text: string): string[] {
-  return [...new Set(text.match(/assets\/[\w.-]+\.(?:js|css)/g) ?? [])];
+export function assetsIn(name: string, text: string): string[] {
+  const absolute = text.match(/assets\/[\w.-]+\.(?:js|css)/g) ?? [];
+  const relative = [...text.matchAll(/["'`](\.{1,2}\/[\w./-]+\.(?:js|css))["'`]/g)].map(([, spec]) => new URL(spec!, `https://site/${name}`).pathname.slice(1));
+  return [...new Set([...absolute, ...relative])];
 }
 
 // The prefix alone is not a key: supabase-js itself contains "sb_secret_" to tell key kinds apart.
