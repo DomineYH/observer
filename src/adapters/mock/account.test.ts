@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { memoryStorage } from '../../../tests/acceptance/storage';
-import { mockAccount, RESERVED } from './account';
+import { RESERVED } from '../callsign';
+import { mockAccount } from './account';
 
 test('F-31: 호출부호 규칙', async () => {
   const storage = memoryStorage();

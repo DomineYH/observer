@@ -6,7 +6,7 @@ import { replayData } from '../../../tests/acceptance/init';
 import { memoryStorage } from '../../../tests/acceptance/storage';
 import { NO_ENEMY, oneMission } from '../../../tests/acceptance/session';
 import { combatInit, init, START } from '../../../tests/acceptance/init';
-import { RESERVED } from './account';
+import { RESERVED } from '../callsign';
 import { mockArchive } from './records';
 
 /** The sim's own format check, as the app passes it in. */
