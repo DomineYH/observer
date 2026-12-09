@@ -42,13 +42,13 @@ import { TutorialOverlay } from '@ui/TutorialOverlay';
 import { moveStarted, postNote, reportError, SKIPPED } from '@ui/post';
 import { battlefieldOf, loadTerrain, remote, selectBackend, servicesOf, voiceCreditsOf, voiceInputOf } from './backend';
 import { bootScreen } from './boot';
-import type { WeatherPreset } from '@adapters/index';
+import type { Submission, WeatherPreset } from '@adapters/index';
 import { mockWeather } from '@adapters/mock/weather';
 import { newGame, regunned, remade, type Game } from './game';
 import { startLoop, stretchOf, timescaleOf } from './loop';
 import { prepLimit } from './prepLimit';
 import { submissionOf } from './records';
-import { submitEnded, type Ended } from './submit';
+import { send as resend, submitEnded, type Ended } from './submit';
 import { chooseSeed, dailyCandidates, dailyScenario, dailySeed, kstDate, placementFor } from './seed';
 import { createTutorialController, safeLocalStorage } from './tutorialController';
 import { isTutorialSearch, tutorialGameInit } from './tutorialStore';
@@ -130,10 +130,11 @@ const claim: typeof account.claim = async (c) => {
 };
 // Once the game has ended: its 재생 자료, submitted once with the 판 기록 and 임무 요약; a new object on each change.
 let result: Ended | null = null;
+let submitted: Submission | null = null; // the ended game's submission, kept in memory for 다시 보내기
 const submitOnEnd = () => {
   if (result || game.sim.state.phase !== 'ended') return;
   // the current game: after a weather change its sim, init and 입력 기록 are the new ones
-  const make = () => submissionOf(NAMES.callsign, game.sim, game.init, game.session.log);
+  const make = () => (submitted = submissionOf(NAMES.callsign, game.sim, game.init, game.session.log));
   submitEnded(isTutorial, make, archive, (r) => (result = r));
 };
 // 음성 출력 is the user's 음성 setting, not the backend variable; browsers without speech synthesis get the 무음 어댑터.
@@ -394,6 +395,7 @@ function App() {
           replay={ended.replay}
           briefing={briefing}
           remote={remote}
+          onResend={() => submitted && resend(submitted, archive, (r) => (result = r))}
           lines={lines}
           laserLimit={init.combat?.numbers.laserLimit}
           tutorial={
