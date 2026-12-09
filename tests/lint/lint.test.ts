@@ -127,6 +127,16 @@ describe('린트', () => {
     for (const [file, code] of allowed) expect(await rulesFor(file, code), `${file}: ${code}`).toEqual([]);
   });
 
+  test('린트: remote.ts만 supabase-js를 가져온다', async () => {
+    const code = "import { createClient } from '@supabase/supabase-js'; export { createClient };";
+    for (const file of ['src/adapters/__probe__.ts', 'src/adapters/supabase/__probe__.ts', 'src/adapters/supabase/account.ts', 'src/adapters/mock/__probe__.ts'])
+      expect(await rulesFor(file, code), file).toContain('@typescript-eslint/no-restricted-imports');
+    expect(await rulesFor('src/adapters/supabase/remote.ts', code)).toEqual([]);
+    // The exception is that one package: the rest of the adapters' limits still hold there.
+    expect(await rulesFor('src/adapters/supabase/remote.ts', "import { readFile } from 'node:fs'; export { readFile };")).toContain('@typescript-eslint/no-restricted-imports');
+    expect(await rulesFor('src/adapters/supabase/remote.ts', "import { createSim } from '@sim'; export { createSim };")).toContain('@typescript-eslint/no-restricted-imports');
+  });
+
   test('린트: 앱 소스는 지형 가공 폴더를 가져오지 않는다', async () => {
     const PACK = 'terrain/pipeline/rules/pack';
     const forbidden: [string, string][] = [
