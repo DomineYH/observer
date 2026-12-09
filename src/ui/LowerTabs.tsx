@@ -8,11 +8,11 @@ export type Tab = (typeof TABS)[number][0];
 
 /** 아래 탭 (narrow screens): buttons with a pressed state. The page's CSS shows the chosen panel and hides the tabs when wide.
  * `owed`: 실전's 밀린 복창, counted on the 입력 tab while another is open (#120 Q7). */
-export function LowerTabs({ tab, onTab, owed = 0 }: { tab: Tab; onTab: (t: Tab) => void; owed?: number }) {
+export function LowerTabs({ tab, onTab, owed = 0, tutorial }: { tab: Tab; onTab: (t: Tab) => void; owed?: number; tutorial?: boolean }) {
   return (
     <div role="group" aria-label="아래 탭" className="lower-tabs">
       {TABS.map(([t, name]) => (
-        <button key={t} type="button" aria-pressed={t === tab} onClick={() => onTab(t)}>
+        <button key={t} type="button" data-tutorial={tutorial ? `tab-${t}` : undefined} aria-pressed={t === tab} onClick={() => onTab(t)}>
           {name}
           {t === 'input' && tab !== 'input' && owed > 0 && <span aria-label="밀린 복창"> {owed}</span>}
         </button>

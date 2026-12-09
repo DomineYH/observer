@@ -107,8 +107,20 @@ export function HeadBand({ tick, score, rounds, mode, speed, paused, phase, prep
 
 /** 모드 전환 (F-14): an input, applied on the next tick, so not while paused or after the end. 실전 is chosen only in 작전
  * 준비 (a new game): after 작전 개시 a combat game locks all three, a training or standard game 실전 only (#115 Q1). */
-export function ModeSwitch({ mode, paused, phase, onMode }: { mode: Mode; paused: boolean; phase: Phase; onMode: (m: Mode) => void }) {
-  const off = paused || phase === 'ended';
+export function ModeSwitch({
+  mode,
+  paused,
+  phase,
+  onMode,
+  locked = false,
+}: {
+  mode: Mode;
+  paused: boolean;
+  phase: Phase;
+  onMode: (m: Mode) => void;
+  locked?: boolean;
+}) {
+  const off = locked || paused || phase === 'ended';
   return (
     <span role="group" aria-label="모드 전환">
       {MODE_ORDER.map((m) => (

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import { everyControlNamed } from './helpers';
 
 /** The committed 지형 파일's credit lines, read from its JSON header. */
 function credits(): string[] {
@@ -40,4 +41,30 @@ test('스모크: real 빌드', async ({ page }) => {
   await expect.poll(async () => Number(await tick.textContent())).toBeGreaterThan(0);
   await expect(loading).toHaveCount(0);
   expect(requests).toBe(1);
+});
+
+test('스모크: real 빌드 튜토리얼 부팅', async ({ page }) => {
+  test.setTimeout(60_000);
+  let requests = 0;
+  await page.route('**/assets/terrain-*.bin', async (route) => {
+    requests++;
+    await route.continue();
+  });
+
+  await page.goto('/?tutorial=1');
+
+  const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText('튜토리얼 1/10');
+  await expect(bar).toContainText('관측소 고르기');
+
+  const prep = page.getByRole('region', { name: '작전 준비' });
+  await expect(prep).toContainText('예비 관측소 예비 1');
+  const lines = credits();
+  expect(lines).toHaveLength(3);
+  for (const line of lines) await expect(prep.getByText(line, { exact: true })).toBeVisible();
+
+  await expect(page.locator('svg[data-tutorial-overlay="true"] circle.tutorial-ring')).toHaveCount(1);
+  expect(requests).toBe(1);
+  await everyControlNamed(page);
 });

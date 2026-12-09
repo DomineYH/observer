@@ -43,11 +43,16 @@ export interface MapPanelProps {
   onTransfer: (grid: { e: number; n: number }) => void;
   /** 실전's 임무 중 관측소 이동 (the 실전 수치's value): the post may be moved while a mission is under way. */
   moveInMission?: boolean;
+  /** Optional read-only mirror of current MapView for live tutorial overlay projection (#236). */
+  viewRef?: { current: MapView };
+  /** 튜토리얼 강조 앵커 부착 여부 (#236). */
+  tutorial?: boolean;
 }
 
-export function MapPanel({ terrain, scenario, state, send, onFrame, weather, colours, callsign, pin, onPin, mark, onTransfer, moveInMission }: MapPanelProps) {
+export function MapPanel({ terrain, scenario, state, send, onFrame, weather, colours, callsign, pin, onPin, mark, onTransfer, moveInMission, viewRef, tutorial }: MapPanelProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<MapView>(FULL_VIEW);
+  if (viewRef) viewRef.current = view;
   const [base, setBase] = useState<HTMLCanvasElement | null>(null);
   // 가시권 표시, training only (demo 1405: off again in standard). It is worked out from where the post stands, not
   // while it walks.
@@ -175,7 +180,7 @@ export function MapPanel({ terrain, scenario, state, send, onFrame, weather, col
         <button type="button" onClick={() => zoom(1 / 1.5)}>
           축소
         </button>
-        <button type="button" onClick={() => setView(FULL_VIEW)}>
+        <button type="button" data-tutorial={tutorial ? 'full-map-btn' : undefined} onClick={() => setView(FULL_VIEW)}>
           전체 지도
         </button>
         <button type="button" onClick={() => setView((v) => centreOn(terrain, v, state.op, Math.max(v.z, 3)))}>

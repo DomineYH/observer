@@ -1,9 +1,9 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createSim, type Input } from '@sim';
 import { init, START } from '../../tests/acceptance/init';
 import { hiddenLines, SHOWN_MS } from '@ui/readback';
 import { combatInit } from '../../tests/acceptance/init';
-import { frameSteps, stretchOf, timescaleOf } from './loop';
+import { frameSteps, startLoop, stretchOf, timescaleOf } from './loop';
 import { prepLimit, PREP_LIMIT_MS } from './prepLimit';
 import { createSession } from './session';
 
@@ -152,4 +152,26 @@ test('timescale: 느린 배속은 준비 시간 제한과 가림 시간을 같�
   expect([covered('?seed=1&timescale=0.25', 15_999), covered('?seed=1&timescale=0.25', 16_000)]).toEqual([false, true]);
   expect([covered('?seed=1&timescale=0.5', 7999), covered('?seed=1&timescale=0.5', 8000)]).toEqual([false, true]);
   for (const v of ['2', '4']) expect([covered(`?seed=1&timescale=${v}`, 3999), covered(`?seed=1&timescale=${v}`, 4000)], v).toEqual([false, true]);
+});
+
+test('루프: 프레임 도중 일시정지되면 같은 프레임의 남은 틱을 밟지 않는다', () => {
+  // The tutorial's 자동 일시정지 is set inside step(): a 0.1 s frame at ×8 owes 16 ticks, and the one that pauses is the last.
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => ((frame = f), 1));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    const run = (pauseAt: number) => {
+      let speed = 8;
+      let steps = 0;
+      const stop = startLoop(() => (++steps === pauseAt ? (speed = 0) : 0), () => {}, () => speed);
+      frame(100);
+      stop();
+      return steps;
+    };
+    expect([run(3), run(1), run(16), run(99)]).toEqual([3, 1, 16, 16]);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

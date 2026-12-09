@@ -27,14 +27,14 @@ export function timescaleOf(search: string, practice = false): 0.25 | 0.5 | 1 | 
  * to read back): ×4 at 0.25. 2 and 4 leave them as they are. */
 export const stretchOf = (timescale: number): number => (timescale < 1 ? 1 / timescale : 1);
 
-/** Fixed-step frame loop. `pace()` is the 배속, 0 while paused: pausing is simply not calling step. Neither is an input.
- * Returns a stop function. */
+/** Fixed-step frame loop. `pace()` is the 배속, 0 while paused: pausing is simply not calling step, checked before every
+ * tick. Neither is an input. Returns a stop function. */
 export function startLoop(step: () => void, onFrame: (now: number) => void, pace: () => number): () => void {
   let last = performance.now();
   const acc = { ms: 0 };
   let id = 0;
   const frame = (now: number) => {
-    for (let n = frameSteps(acc, now - last, pace()); n > 0; n--) step();
+    for (let n = frameSteps(acc, now - last, pace()); n > 0 && pace() !== 0; n--) step();
     last = now;
     onFrame(now);
     id = requestAnimationFrame(frame);

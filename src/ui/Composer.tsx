@@ -57,10 +57,12 @@ interface Props {
   talk?: ReactNode;
   /** What was just said, as the open form's values: a new object each time fills that form whole (#180 Q1). */
   spoken?: Fill | null;
+  /** 튜토리얼 강조 앵커 부착 여부 (#236). */
+  tutorial?: boolean;
 }
 
 /** Holds each form's fields from their start: `composerKey` remounts it whenever the demo rebuilds the form. */
-export function Composer({ stage, live, platoons, names, grid: gridRef, mode, send, state, pin, lastHit, help, transfer, talk, spoken = null }: Props) {
+export function Composer({ stage, live, platoons, names, grid: gridRef, mode, send, state, pin, lastHit, help, transfer, talk, spoken = null, tutorial }: Props) {
   const [warning, setWarning] = useState<Warning>('adjust');
   const fill = lastHit?.range ? filled(lastHit.az, lastHit.range, gridRef) : undefined;
   const [method, setMethod] = useState<'grid' | 'polar'>('grid');
@@ -133,7 +135,7 @@ export function Composer({ stage, live, platoons, names, grid: gridRef, mode, se
 
   return (
     <>
-      <section aria-label="입력기">
+      <section aria-label="입력기" data-tutorial={tutorial ? 'composer' : undefined}>
         {talk}
         {displacing !== null && <p role="status">포대 진지 변환 중 · 사격준비 끝까지 약 {waitClock(displacing)}</p>}
         {stage === 'off' && live && <p>기러기 통신 점검 대기…</p>}
@@ -143,12 +145,12 @@ export function Composer({ stage, live, platoons, names, grid: gridRef, mode, se
             {postStatus(state)}. {state.post.state === 'moving' ? '이동 중에는 쌍안경·레이저·사격요구를 쓸 수 없습니다.' : '설치가 끝나야 레이저와 사격요구를 씁니다.'}
           </p>
         )}
-        {reporting && <PositionForm op={state.op} grid={gridRef} names={names} mode={mode} send={send} pin={pin} transfer={transfer} spoken={spoken} />}
+        {reporting && <PositionForm op={state.op} grid={gridRef} names={names} mode={mode} send={send} pin={pin} transfer={transfer} spoken={spoken} tutorial={tutorial} />}
         {stage === 'ready' && !amc && <p>사격준비 끝.</p>}
         {held && (amc || stage === 'adjust' || stage === 'effect') && <p role="status">복창을 먼저 보내십시오</p>}
         {walking && (stage === 'adjust' || stage === 'effect') && <p role="status">이동 중에는 수정을 보낼 수 없습니다</p>}
         {amc && (
-          <button type="button" disabled={held} onClick={() => !held && send(FIRE)}>
+          <button type="button" data-tutorial={tutorial ? 'fire-btn' : undefined} disabled={held} onClick={() => !held && send(FIRE)}>
             준비 쏴 <kbd>F</kbd>
           </button>
         )}

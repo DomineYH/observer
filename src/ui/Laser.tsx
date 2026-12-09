@@ -14,10 +14,10 @@ export const lasesLeft = (s: Pick<ReadonlySimState, 'combat'>, limit?: number) =
 /** R sends a lase once the operation is on (the simulation ignores one while the post moves), unless the limit is spent. */
 export const laserKey = (s: LaserState, limit?: number) => s.phase === 'live' && lasesLeft(s, limit) !== 0;
 
-export function LaserButton({ state, limit, onLase }: { state: LaserState; limit?: number; onLase: () => void }) {
+export function LaserButton({ state, limit, onLase, tutorial }: { state: LaserState; limit?: number; onLase: () => void; tutorial?: boolean }) {
   const left = lasesLeft(state, limit);
   return (
-    <button type="button" disabled={!laserKey(state, limit) || state.post.state !== 'ready'} onClick={onLase}>
+    <button type="button" data-tutorial={tutorial ? 'lase-btn' : undefined} disabled={!laserKey(state, limit) || state.post.state !== 'ready'} onClick={onLase}>
       레이저 <kbd>R</kbd>
       {left !== null && ` · 남은 ${left}`}
     </button>
