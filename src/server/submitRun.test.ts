@@ -219,6 +219,18 @@ describe('submitRun: kept with its 일일 판정 and 재생 검증', () => {
     expect(await whyOf({ ...real, replay: { ...real.replay, terrain: { id: 'mungyeong', version: real.replay.terrain!.version + 1 } } })).toBe('version');
   });
 
+  test('version: a daily run on a 전장 this build has no 배치 on is kept, not the day\'s', async () => {
+    const s = submissionOfGolden('4-desktop-play.json');
+    const { row, reply } = await keep({ ...s, replay: { ...s.replay, terrain: { id: 'cheorwon', version: 1 } } });
+    expect([row.dailyOk, row.verified, row.unverifiedWhy, reply.ranked]).toEqual([false, false, 'version', false]);
+  });
+
+  test('the callsign is the profile\'s; the one in the body is not used', async () => {
+    const s = { ...submissionOfGolden('0-empty.json'), callsign: '독수리' };
+    const { reply } = await keep(s);
+    expect(reply.callsign).toBe(CALLSIGN);
+  });
+
   test('replay: a gun out of range, totalTicks over the time limit (the limit itself is played: golden 3 above)', async () => {
     const s = submissionOfGolden('3-time-limit.json');
     expect(s.replay.totalTicks).toBe(48_000); // 40 min at 20 ticks a second

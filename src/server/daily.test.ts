@@ -54,6 +54,10 @@ describe('dailyOk: 일일 판정 at the instant received (KST)', () => {
     expect(await dailyOk({ ...G4, weather: { ...G4.weather, humidityPct: G4.weather.humidityPct - 1 } }, at)).toBe(false);
   });
 
+  test('a 전장 this build has no 배치 on is not the day\'s game, and does not throw', async () => {
+    expect(await dailyOk({ ...G6, terrain: { id: 'cheorwon', version: 1 } }, kst(2026, 11, 12, 12))).toBe(false);
+  });
+
   test('a practice seed is never a daily game', async () => {
     const practice: ReplayData = { ...G4, seedKind: 'practice' };
     expect(await dailyOk(practice, kst(2026, 11, 11, 12))).toBe(false);
