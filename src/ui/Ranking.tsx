@@ -184,47 +184,87 @@ export function Ranking({ period, onPeriod, day, remote, loading, board, rows, m
   );
 }
 
-/** The 랭킹 button and its modal dialog; boards load from 기록 보관소 each time one is shown. It opens on the game's mode
- * (`firstMode`), today's 일일 시나리오 and 종합. */
+export type RankingPick = { period: Period; mode: RankedMode; scenario: string; board: Board };
+export type RankingState = RankingPick & { rows: RankRow[] | null; mine: StoredRun[] };
+
+/** Loads one board and 내 기록 together, discarding any answer overtaken by a newer selection. */
+export function createRankingLoader(
+  archive: RecordArchive,
+  today: string,
+  day: number,
+  onChange: (state: RankingState) => void = () => {},
+) {
+  let req = 0;
+  let state: RankingState | null = null;
+  const set = (next: RankingState) => {
+    state = next;
+    onChange(next);
+  };
+  const load = (p: RankingPick, fresh = false): Promise<void> => {
+    const id = ++req;
+    set({ ...p, rows: null, mine: fresh ? [] : (state?.mine ?? []) });
+    const board = p.period === 'daily' ? archive.board(p.mode, today, p.board, day) : archive.board(p.mode, p.scenario, p.board);
+    const mine = archive.mine();
+    return Promise.all([board, mine]).then(([rows, myRuns]) => {
+      if (id === req) set({ ...p, rows, mine: myRuns });
+    });
+  };
+  return {
+    get state() {
+      return state;
+    },
+    open(mode: Mode, showModal: () => void): Promise<void> {
+      showModal();
+      return load({ period: 'daily', mode: firstMode(mode), scenario: today, board: 'total' }, true);
+    },
+    pick(patch: Partial<RankingPick>): Promise<void> {
+      if (!state) return Promise.resolve();
+      const { period, mode, scenario, board } = state;
+      return load({ period, mode, scenario, board, ...patch });
+    },
+  };
+}
+
+/** The 랭킹 button and its modal dialog; opens at once with 불러오는 중…, then loads 일일, the game's mode
+ * (`firstMode`), today's 일일 시나리오 and 종합 from 기록 보관소. */
 export function RankingDialog(props: {
   archive: RecordArchive;
   callsign: string;
   mode: Mode; // the game's
   today: string; // today's 일일 시나리오 id
+  day: number; // the page's 일일 시드 (YYYYMMDD)
+  remote: boolean;
   scenarios: readonly Named[]; // today's 일일 후보
   placements: readonly Named[];
 }) {
-  const { archive, callsign } = props;
-  type Pick = { mode: RankedMode; scenario: string; board: Board };
+  const { archive, callsign, today, day, remote } = props;
   const dialog = useRef<HTMLDialogElement>(null);
-  const [shown, setShown] = useState<(Pick & { rows: RankRow[]; mine: StoredRun[] }) | null>(null);
-  const load = async (p: Pick) => setShown({ ...p, rows: await archive.board(p.mode, p.scenario, p.board), mine: await archive.mine() });
+  const [shown, setShown] = useState<RankingState | null>(null);
+  const [loader] = useState(() => createRankingLoader(archive, today, day, setShown));
   return (
     <>
-      <button
-        type="button"
-        onClick={async () => {
-          await load({ mode: firstMode(props.mode), scenario: props.today, board: 'total' });
-          dialog.current?.showModal();
-        }}
-      >
+      <button type="button" onClick={() => void loader.open(props.mode, () => dialog.current?.showModal())}>
         랭킹
       </button>
       <dialog ref={dialog} aria-labelledby="ranking-title">
         {shown && (
           <Ranking
-            {...shown}
-            period="all"
-            onPeriod={() => {}}
-            day={0}
-            remote={false}
-            loading={false}
+            period={shown.period}
+            mode={shown.mode}
+            scenario={shown.scenario}
+            board={shown.board}
+            day={day}
+            remote={remote}
+            loading={shown.rows === null}
+            rows={shown.rows ?? []}
+            mine={shown.mine}
             callsign={callsign}
             placements={props.placements}
             scenarios={props.scenarios}
-            onBoard={(board) => void load({ ...shown, board })}
-            onMode={(mode) => void load({ ...shown, mode })}
-            onScenario={(scenario) => void load({ ...shown, scenario })}
+            onPeriod={(period) => void loader.pick({ period })}
+            onBoard={(board) => void loader.pick({ board })}
+            onMode={(mode) => void loader.pick({ mode })}
+            onScenario={(scenario) => void loader.pick({ scenario })}
           />
         )}
         <form method="dialog">
