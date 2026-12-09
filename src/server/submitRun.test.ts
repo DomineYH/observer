@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { SIM_VERSION, type ReplayData } from '@sim';
 import type { SubmitReply, Submission, UnverifiedWhy } from '@adapters/index';
-import type { NewRun } from './runStore';
+import type { NewRun, SubmitLog } from './runStore';
 import { MAX_BODY, submitRun, type SubmitDeps } from './submitRun';
 import { memoryStore, type MemoryStore } from '../../tests/server/memoryStore';
 import { goldenFiles } from '../../tests/golden/golden';
@@ -19,8 +19,25 @@ const T = Date.UTC(2026, 10, 11, 3, 0);
 const fresh = (): MemoryStore => memoryStore({ [TOKEN]: USER, 'token-no-callsign': 'user-new' }, { [USER]: CALLSIGN });
 const depsOf = (store: MemoryStore | null, now = () => T): SubmitDeps => ({ store, now, terrainOf });
 
+/** The log line has exactly its six keys and carries no token, callsign or input (#257 §2.2). */
+function expectCleanLog(log: SubmitLog, sent: string) {
+  expect(Object.keys(log).sort()).toEqual(['kind', 'ms', 'status', 'ticks', 'user', 'why']);
+  const line = JSON.stringify(log);
+  for (const secret of [TOKEN, CALLSIGN, ...inputsOf(sent).map((i) => JSON.stringify(i))]) expect(line).not.toContain(secret);
+}
+const inputsOf = (sent: string): unknown[] => {
+  try {
+    const inputs: unknown = JSON.parse(sent).replay.inputs;
+    return Array.isArray(inputs) ? inputs : [];
+  } catch {
+    return [];
+  }
+};
+
 async function send(request: Request, store: MemoryStore | null = fresh(), now?: () => number) {
+  const sent = await request.clone().text();
   const { response, log } = await submitRun(request, depsOf(store, now));
+  expectCleanLog(log, sent);
   return { status: response.status, response, log, rows: store?.rows ?? [] };
 }
 
@@ -125,6 +142,7 @@ const at = (ms: number) => () => ms;
 async function keep(s: Submission | object, now: () => number = at(T), terrain: SubmitDeps['terrainOf'] = terrainOf) {
   const store = fresh();
   const { response, log } = await submitRun(requestOf(s), { store, now, terrainOf: terrain });
+  expectCleanLog(log, JSON.stringify(s));
   expect(response.status).toBe(200);
   expect(store.rows).toHaveLength(1);
   return { row: store.rows[0]!, reply: (await response.json()) as SubmitReply, log };
@@ -170,7 +188,8 @@ describe('submitRun: kept with its 일일 판정 and 재생 검증', () => {
     const clock = () => (t += 10_000) - 10_000; // every read is 10 s later
     const { row, reply, log } = await keep(submissionOfGolden('0-empty.json'), clock);
     expect([row.createdAt, reply.createdAt]).toEqual(['2026-11-11T03:00:00.000Z', '2026-11-11T03:00:00.000Z']);
-    expect(log.ms).toBeGreaterThan(0);
+    // The log line: the clock was read twice, at receipt and at the answer.
+    expect(log).toEqual({ status: 200, why: 'replay', ms: 10_000, ticks: 400, kind: 'standard', user: USER });
   });
 
   test('played on to the end: 실전, 연습 and 훈련 runs are verified too', async () => {
