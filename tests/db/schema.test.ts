@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'vitest';
 import type { PGlite, Transaction } from '@electric-sql/pglite';
 import { CALLSIGN_CASES } from '@adapters/callsignCases';
-import { addPlayer, addUser, as, CRON_FILE, insertRun, migrationFiles, scratch, startDb } from './pg';
+import { addPlayer, addUser, as, CRON_FILE, insertRun, migrationFiles, RECORD, replayOf, scratch, startDb, type NewRow } from './pg';
 
 let db: PGlite;
 beforeAll(async () => {
@@ -131,4 +131,61 @@ test('브라우저 역할의 실제 권한: runs 쓰기·TRUNCATE, profiles 지�
   const held = rows.filter((r) => r.has).map((r) => `${r.role} ${r.tbl} ${r.priv}`).sort();
   // RLS decides the rest of profiles: the insert and update of one's own row.
   expect(held).toEqual(['anon public.profiles INSERT', 'anon public.profiles UPDATE', 'authenticated public.profiles INSERT', 'authenticated public.profiles UPDATE']);
+});
+
+test('생성 열은 record와 재생 자료 머리에서 나온다; header는 입력 기록만 뺀 재생 자료다', async () => {
+  const replay = replayOf('combat', 'apc-mungyeong');
+  const record = { ...RECORD, mode: 'combat' as const, seed: 20261201, score: 1234, clearTick: 17000, roundsTotal: 44, firstErrorAvg: 12, missions: 5 };
+  const row = await scratch(db, async (tx) => {
+    const a = await addPlayer(tx, '참새');
+    await as(tx, 'service_role');
+    const id = await insertRun(tx, a, { record, replay });
+    return (await tx.query('select * from public.runs where id = $1', [id])).rows[0];
+  });
+  const header: Partial<typeof replay> = { ...replay };
+  delete header.inputs;
+  expect(row).toMatchObject({
+    record, replay, header, mode: 'combat', scenario: 'apc-mungyeong', score: 1234, cleared: true, clear_tick: 17000,
+    rounds_total: 44, first_error_avg: 12, missions_fired: 5, ranked: true,
+  });
+  expect(Number((row as { seed: unknown }).seed)).toBe(20261201);
+  expect(Object.keys((row as { header: object }).header)).not.toContain('inputs');
+});
+
+test('비어 있을 수 있는 값은 null로 나온다', async () => {
+  const row = await scratch(db, async (tx) => {
+    const id = await insertRun(tx, await addPlayer(tx, '참새'), { record: { cleared: false, clearTick: null, firstErrorAvg: null, reportAccuracyPct: null } });
+    return (await tx.query('select cleared, clear_tick, first_error_avg from public.runs where id = $1', [id])).rows[0];
+  });
+  expect(row).toEqual({ cleared: false, clear_tick: null, first_error_avg: null });
+});
+
+test.for([
+  { name: '검증된 일일 표준', row: {}, ranked: true },
+  { name: '검증된 일일 실전', row: { record: { mode: 'combat' } }, ranked: true },
+  { name: '훈련', row: { record: { mode: 'training' } }, ranked: false },
+  { name: '미검증', row: { verified: false }, ranked: false },
+  { name: '일일 판정 불통과', row: { dailyOk: false }, ranked: false },
+] as { name: string; row: NewRow; ranked: boolean }[])('랭킹 자격(ranked): $name → $ranked', async ({ row, ranked }) => {
+  const got = await scratch(db, async (tx) => {
+    const id = await insertRun(tx, await addPlayer(tx, '참새'), row);
+    return (await tx.query('select ranked from public.runs where id = $1', [id])).rows[0];
+  });
+  expect(got).toEqual({ ranked });
+});
+
+test.for([
+  { verified: true, why: null, ok: true },
+  { verified: false, why: 'version', ok: true },
+  { verified: false, why: 'replay', ok: true },
+  { verified: false, why: 'mismatch', ok: true },
+  { verified: true, why: 'replay', ok: false },
+  { verified: false, why: null, ok: false },
+  { verified: false, why: 'late', ok: false },
+])('verified=$verified, unverified_why=$why → $ok', async ({ verified, why, ok }) => {
+  const kept = scratch(db, async (tx) => {
+    await insertRun(tx, await addPlayer(tx, '참새'), { verified, unverifiedWhy: why });
+  });
+  if (ok) await expect(kept).resolves.toBeUndefined();
+  else await expect(kept).rejects.toMatchObject({ code: '23514' });
 });
