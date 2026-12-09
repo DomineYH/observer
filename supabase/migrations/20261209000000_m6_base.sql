@@ -1,11 +1,17 @@
 -- M6 base: who plays (profiles) and what they played (runs) (#251, #252, #260).
 -- Editable until the owner's first `db push` (H1); after it, only new additive files.
 
+-- 호출부호 규칙: the DB is the authority; src/adapters/callsign.ts checks the same rows first (CALLSIGN_CASES).
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
-  callsign text not null,
+  callsign text not null
+    constraint profiles_callsign_format check (callsign ~ '^[가-힣A-Za-z0-9]{2,8}$')
+    constraint profiles_callsign_reserved
+      check (lower(callsign) not in ('기러기', '송골매', '독수리포대', '관측', '운영자', 'admin', 'test', '갈매기')),
   created_at timestamptz not null default now()
 );
+-- Unique without regard to case; the spelling given is kept.
+create unique index profiles_callsign_lower_uidx on public.profiles (lower(callsign));
 
 -- One ended game as submitted, plus what the server decided. Board keys are generated from the JSON, never written.
 create table public.runs (
