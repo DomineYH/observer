@@ -105,6 +105,11 @@ export default defineConfig(
   ...moduleImports('src/adapters', [SIM_TYPES_ONLY, ONLY_SIM]),
   // The mock terrain generator replays on the server: it may use sim's deterministic math as values.
   ...moduleImports('src/adapters', [ban(`^@sim${NO_DOTS}(?!/math$)(/|$)`, 'sim에서는 결정적 수학만 값으로 쓴다', true), ONLY_SIM], 'mock/terrain'),
+  // The real 계정·기록 보관소 reach Supabase through this one file (#256 §2).
+  {
+    files: ['src/adapters/supabase/remote.ts'],
+    rules: imports(SIM_TYPES_ONLY, ban('^(?!\\.|@sim(/|$)|@supabase/supabase-js$)', ONLY_SIM.message), ban('^(?:\\.\\./){2}', LEAVES_MODULE)),
+  },
   ...moduleImports('src/render', [ban('^(?!\\.|@sim(/|$))', 'render는 sim에만 의존한다')]),
   ...moduleImports('src/ui', [
     SIM_TYPES_ONLY,
