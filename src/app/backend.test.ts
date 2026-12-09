@@ -46,12 +46,15 @@ test('조립 지점: 계정·기록 보관소는 쌍이 있을 때만 실제', a
   expect(await pick({ url: URL, key: KEY })).toBe('mock');
   vi.stubEnv('VITE_SUPABASE_URL', URL);
   vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', KEY);
+  const fetched = vi.spyOn(globalThis, 'fetch');
   try {
     expect(await pick({ url: URL, key: KEY })).toBe('real');
     for (const [url, key] of [[URL, undefined], [undefined, KEY], [undefined, undefined], [URL, ''], ['', KEY]])
       expect(await pick({ url, key }), `${url} ${key}`).toBe('mock');
+    expect(fetched).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllEnvs();
+    fetched.mockRestore();
   }
   // Without browser storage: the callsign lives for the page, and a run that cannot be kept is the 저장 실패.
   const { account, archive } = await servicesOf({ url: undefined, key: undefined }, null, isReplay);
