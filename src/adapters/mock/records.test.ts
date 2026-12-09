@@ -405,3 +405,16 @@ test('랭킹: 일일 보드는 그 시드 날짜의 기록만, 가짜 순위 행
   expect(all.filter((r) => !r.fake).map((r) => r.callsign).sort()).toEqual(['내일', '어제', '오늘']);
   expect(all.filter((r) => r.fake)).toHaveLength(12);
 });
+
+test('기록 보관소: 빈 목록을 저장하면 그 키를 비운다', async () => {
+  const storage = memoryStorage();
+  const local = browserRuns(storage, 'observer.runs.local', isReplay);
+  const kept = await mockArchive(memoryStorage(), isReplay).submit(run('참새12'));
+  local.save([kept]);
+  expect(local.load()).toHaveLength(1);
+  local.save([]);
+  expect(local.load()).toEqual([]);
+  expect(storage.getItem('observer.runs.local')).toBe('[]');
+  // A run that does not fit even alone is still refused.
+  expect(() => browserRuns(memoryStorage(10), 'observer.runs.local', isReplay).save([kept])).toThrow();
+});
