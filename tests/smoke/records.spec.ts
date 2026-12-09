@@ -275,6 +275,8 @@ test('랭킹: 일일 보드로 열리고 전체 기간으로 오가며 내 기�
     { ...stored('연습병', { seed: 20261106, seedKind: 'practice' }, '2026-11-06T02:00:00.000Z'), ranked: false },
   ]);
   await page.goto('/');
+  // Switch to 표준 before opening the dialog so software 3D preview does not slow down everyControlNamed.
+  await page.getByRole('button', { name: '표준', exact: true }).click();
   await page.getByRole('button', { name: '랭킹' }).click();
   const dialog = page.getByRole('dialog', { name: '랭킹' });
   await expect(dialog).toBeVisible();
