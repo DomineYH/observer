@@ -194,6 +194,7 @@ test('실제 보관소: 저장소를 함께 쓰는 두 탭의 같은 꼴·같은
   b.fake.failing.clear();
   expect((await b.archive.submit(s)).sent).toBe('yes');
   expect(kept(storage).map((r) => [r.callsign, r.sent])).toEqual([['참새12', 'failed']]);
+  expect((await a.archive.mine()).filter((r) => 'id' in r)).toEqual([]); // the row id stays this browser's
 });
 
 test('실제 보관소: 행 번호가 없는 예전 행은 읽히고, 다시 보내기가 지우지 않는다', async () => {

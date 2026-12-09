@@ -54,7 +54,9 @@ const BOARDS: Record<Board, { key: (r: Row) => number; ok: (r: Row) => boolean }
 
 /** A run as stored: the kept shape, or a pre-M6 one (the whole 재생 자료, no status fields). */
 type Stored = Omit<StoredRun, 'replay' | 'dailyOk' | 'unverifiedWhy' | 'sent'> &
-  Partial<Pick<StoredRun, 'dailyOk' | 'unverifiedWhy' | 'sent'>> & { replay: ReplayHeader & { inputs?: unknown } };
+  Partial<Pick<StoredRun, 'dailyOk' | 'unverifiedWhy' | 'sent'>> & { replay: ReplayHeader & { inputs?: unknown }; id?: unknown };
+/** A kept run, with the id the real 기록 보관소 gives the rows it may resend; older rows have none. */
+export type LocalRun = StoredRun & { id?: string };
 /** Storage can be edited by hand: only an entry of a stored shape is a run. `isReplay` is the sim's 재생 자료 format
  * check (adapters take sim types only, so the assembly point passes it in); a header is checked with no inputs. */
 const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is Stored =>
@@ -75,7 +77,7 @@ const isRun = (r: unknown, isReplay: (x: unknown) => boolean): r is Stored =>
 const rankable = (r: GameRecord) => (r.mode === 'standard' || r.mode === 'combat') && r.seedKind === 'daily';
 const byTime = (a: RankRow, z: RankRow) => (a.createdAt < z.createdAt ? -1 : a.createdAt > z.createdAt ? 1 : 0);
 /** A stored run in the kept shape; a pre-M6 one gets the status a mock run has. */
-const keptOf = (r: Stored): StoredRun => ({
+const keptOf = (r: Stored): LocalRun => ({
   callsign: r.callsign,
   record: r.record,
   missions: r.missions,
@@ -85,6 +87,7 @@ const keptOf = (r: Stored): StoredRun => ({
   dailyOk: r.dailyOk ?? r.record.seedKind === 'daily',
   unverifiedWhy: r.unverifiedWhy ?? null,
   sent: r.sent ?? 'no',
+  ...(typeof r.id === 'string' ? { id: r.id } : {}),
 });
 
 /** This browser's kept runs under one key. load: oldest first, runs of a stored shape only, each in the kept shape.
@@ -99,7 +102,7 @@ export function browserRuns(storage: Pick<Storage, 'getItem' | 'setItem'>, key: 
     }
   };
   return {
-    load(): StoredRun[] {
+    load(): LocalRun[] {
       try {
         const v: unknown = JSON.parse(storage.getItem(key) ?? '[]');
         return Array.isArray(v) ? v.filter(valid).map(keptOf) : [];
@@ -107,7 +110,7 @@ export function browserRuns(storage: Pick<Storage, 'getItem' | 'setItem'>, key: 
         return [];
       }
     },
-    save(runs: StoredRun[]): void {
+    save(runs: LocalRun[]): void {
       const kept = runs.slice(-KEEP);
       if (kept.length === 0) return storage.setItem(key, '[]');
       for (let from = 0; from < kept.length; from++) {
