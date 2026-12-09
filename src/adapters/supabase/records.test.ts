@@ -19,7 +19,7 @@ const run = (score = 2000, callsign = '참새12'): Submission => ({
   callsign,
   record: { ...RECORD, score },
   missions: [],
-  replay: replayData([{ t: 0, i: { a: 'start', v: [320, 320] } }]),
+  replay: replayData([{ t: 0, a: 'start', v: [320, 320] }]),
 });
 const header = () => {
   const replay: Partial<Submission['replay']> = { ...run().replay };
@@ -76,7 +76,7 @@ test('실제 보관소: 세션이 없거나 호출부호가 없으면 보내지 
   unnamed.fake.session = 'user-1';
   expect((await unnamed.archive.submit(run(2000, '갈매기'))).sent).toBe('no');
   expect(unnamed.fake.calls).toEqual([]);
-  expect(memoryStorage().getItem('observer.runs')).toBeNull();
+  expect(unnamed.storage.getItem('observer.runs')).toBeNull();
 });
 
 test('실제 보관소: 보내기가 실패하면 이 브라우저에 sent failed', async () => {
@@ -85,7 +85,10 @@ test('실제 보관소: 보내기가 실패하면 이 브라우저에 sent faile
     reply({ missions: [{}] }), reply({ replay: { ...header(), seed: 'x' } }), reply({ createdAt: 'yesterday' }),
     reply({ ranked: 1 }), reply({ dailyOk: undefined }), reply({ unverifiedWhy: 'late' }), {}, null, [], 'ok',
   ];
-  const answers = [400, 401, 403, 413, 429, 500, 503].map((status) => ({ status, body: reply() })).concat(bad.map((body) => ({ status: 200, body })));
+  const answers: { status: number; body: unknown }[] = [
+    ...[400, 401, 403, 413, 429, 500, 503].map((status) => ({ status, body: reply() })),
+    ...bad.map((body) => ({ status: 200, body })),
+  ];
   for (const answer of [...answers, 'offline' as const]) {
     const { fake, storage, archive } = named();
     if (answer === 'offline') fake.failing.add('post');
