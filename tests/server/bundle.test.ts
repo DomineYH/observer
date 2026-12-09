@@ -70,6 +70,36 @@ test('변수 없이 기본 핸들러는 503: the bundle loads with its aliases a
   expect(await response.text()).toBe('');
 });
 
+/** The bundle loaded again, with server variables that name no real project: every request goes to the stubbed fetch. */
+async function withServer(): Promise<Bundle> {
+  vi.stubEnv('SUPABASE_URL', 'https://project.invalid');
+  vi.stubEnv('SUPABASE_SECRET_KEY', 'not-a-key');
+  try {
+    return (await import(`${pathToFileURL(bundle).href}?server`)) as Bundle;
+  } finally {
+    vi.stubEnv('SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_SECRET_KEY', '');
+  }
+}
+
+// What Supabase Auth answers to getUser(jwt) (GoTrue error bodies), and the status the function gives the browser:
+// a token Auth refuses — its session or user deleted, or a bad JWT — is 401; Auth itself failing is 500.
+test.for([
+  ['session_not_found', 403, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' }, 401],
+  ['bad_jwt', 403, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' }, 401],
+  ['upstream 503', 503, { message: 'Service Unavailable' }, 500],
+] as const)('Auth가 %s (%i) → %i', { timeout: 30_000 }, async ([, status, body, want]) => {
+  const server = await withServer();
+  vi.stubGlobal('fetch', async () => Response.json(body, { status }));
+  try {
+    const { response, lines } = await printed(() => server.default.fetch(requestOf(submissionOfGolden('0-empty.json'))));
+    expect(response.status).toBe(want);
+    expect(JSON.parse(lines[0]!).status).toBe(want);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test('요청마다 한 줄: the printed line is the log submitRun returned, and nothing else is printed', { timeout: 30_000 }, async () => {
   const { response, lines, errors } = await printed(() => fn.handle(requestOf(submissionOfGolden('0-empty.json')), { store: storeOf(), now: () => T, terrainOf }));
   expect(response.status).toBe(200);
