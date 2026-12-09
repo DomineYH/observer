@@ -120,3 +120,14 @@ test.for(Object.entries(GOLDEN_VERDICTS))('골든 %s through the bundle and its 
   const reply = (await response.json()) as SubmitReply;
   expect([reply.unverifiedWhy, reply.dailyOk]).toEqual(want);
 });
+
+test('vercel.json: the function it configures and the land it carries are files in the repo, in Seoul, 60 s', () => {
+  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { regions: string[]; functions: Record<string, { maxDuration: number; includeFiles: string }> };
+  expect(vercel.regions).toEqual(['icn1']);
+  expect(Object.keys(vercel.functions)).toEqual(['api/submit-run.js']);
+  const [entry, { maxDuration, includeFiles }] = Object.entries(vercel.functions)[0]!;
+  expect(readFileSync(entry, 'utf8')).toContain("from './_lib/submit-run.mjs'");
+  expect(maxDuration).toBe(60);
+  expect(includeFiles).toBe('src/adapters/realTerrain/mungyeong/terrain.bin');
+  expect(existsSync(includeFiles)).toBe(true);
+});
