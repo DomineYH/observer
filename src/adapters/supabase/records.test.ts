@@ -180,6 +180,42 @@ test('실제 보관소: 한 판을 몇 번 다시 보내도 이 브라우저의 
   expect(scoresOf(kept(storage))).toEqual([[1500, 'failed']]);
 });
 
+test('실제 보관소: 저장소를 함께 쓰는 두 탭의 같은 꼴·같은 시각 판도 다시 보내기가 서로의 행을 건드리지 않는다', async () => {
+  const storage = memoryStorage();
+  const a = named(storage);
+  const b = named(storage);
+  a.fake.failing.add('post');
+  b.fake.failing.add('post');
+  await a.archive.submit(run(2000, '참새12'));
+  const s = run(2000, '참새13');
+  await b.archive.submit(s);
+  await b.archive.submit(s);
+  expect(kept(storage).map((r) => [r.callsign, r.sent])).toEqual([['참새12', 'failed'], ['참새13', 'failed']]);
+  b.fake.failing.clear();
+  expect((await b.archive.submit(s)).sent).toBe('yes');
+  expect(kept(storage).map((r) => [r.callsign, r.sent])).toEqual([['참새12', 'failed']]);
+});
+
+test('실제 보관소: 행 번호가 없는 예전 행은 읽히고, 다시 보내기가 지우지 않는다', async () => {
+  const storage = memoryStorage();
+  const legacy: StoredRun = {
+    callsign: '참새12', record: RECORD, missions: [], replay: header() as StoredRun['replay'], createdAt: '2026-12-09T03:00:00.000Z',
+    ranked: false, dailyOk: false, unverifiedWhy: null, sent: 'failed',
+  };
+  storage.setItem(LOCAL, JSON.stringify([legacy]));
+  const { fake, archive } = named(storage);
+  const s = run();
+  fake.failing.add('post');
+  await archive.submit(s);
+  fake.failing.clear();
+  expect((await archive.submit(s)).sent).toBe('yes');
+  expect(kept(storage).map(({ callsign, createdAt, sent }) => ({ callsign, createdAt, sent }))).toEqual([
+    { callsign: '참새12', createdAt: legacy.createdAt, sent: 'failed' },
+  ]);
+  fake.runs = [];
+  expect(await archive.mine()).toEqual([legacy]);
+});
+
 test('실제 보관소: 서버가 받은 판은 이 브라우저의 행을 지우지 못해도 sent yes', async () => {
   const storage = memoryStorage();
   let readOnly = false;
