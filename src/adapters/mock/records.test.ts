@@ -6,6 +6,7 @@ import { replayData } from '../../../tests/acceptance/init';
 import { memoryStorage } from '../../../tests/acceptance/storage';
 import { NO_ENEMY, oneMission } from '../../../tests/acceptance/session';
 import { combatInit, init, START } from '../../../tests/acceptance/init';
+import { ARCHIVE_CASES } from '../archiveCases';
 import { RESERVED } from '../callsign';
 import { browserRuns, mockArchive } from './records';
 
@@ -417,4 +418,8 @@ test('기록 보관소: 빈 목록을 저장하면 그 키를 비운다', async 
   expect(storage.getItem('observer.runs.local')).toBe('[]');
   // A run that does not fit even alone is still refused.
   expect(() => browserRuns(memoryStorage(10), 'observer.runs.local', isReplay).save([kept])).toThrow();
+});
+
+test('기록 보관소 계약 사례: mock 보관소', async () => {
+  for (const c of ARCHIVE_CASES) expect(await c.act(mockArchive(memoryStorage(), isReplay), run('참새12')), c.name).toEqual(c.want);
 });
