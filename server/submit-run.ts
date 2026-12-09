@@ -3,7 +3,7 @@
 // exception into an empty 500.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createClient, isAuthApiError, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, isAuthApiError, isAuthSessionMissingError, type SupabaseClient } from '@supabase/supabase-js';
 import { terrainHash, type TerrainData } from '@sim';
 import { generateTerrain } from '@adapters/mock/terrain';
 import { unpackTerrain } from '@adapters/terrainFile/unpack';
@@ -30,7 +30,8 @@ function supabaseStore(client: SupabaseClient): RunStore {
   return {
     async userOf(token) {
       const { data, error } = await client.auth.getUser(token);
-      if (isAuthApiError(error)) return null; // Auth refused the token; any other failure is a 500
+      // Auth refused the token, or its session or user is gone (403 session_not_found); any other failure is a 500
+      if (isAuthApiError(error) || isAuthSessionMissingError(error)) return null;
       if (error) throw error;
       return data.user?.id ?? null;
     },

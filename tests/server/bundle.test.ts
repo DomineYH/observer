@@ -85,10 +85,10 @@ async function withServer(): Promise<Bundle> {
 // What Supabase Auth answers to getUser(jwt) (GoTrue error bodies), and the status the function gives the browser:
 // a token Auth refuses — its session or user deleted, or a bad JWT — is 401; Auth itself failing is 500.
 test.for([
-  ['session_not_found', 403, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' }, 401],
-  ['bad_jwt', 403, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' }, 401],
-  ['upstream 503', 503, { message: 'Service Unavailable' }, 500],
-] as const)('Auth가 %s (%i) → %i', { timeout: 30_000 }, async ([, status, body, want]) => {
+  ['session_not_found', 403, 401, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' }],
+  ['bad_jwt', 403, 401, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' }],
+  ['upstream 503', 503, 500, { message: 'Service Unavailable' }],
+] as const)('Auth가 %s (%i) → %i', { timeout: 30_000 }, async ([, status, want, body]) => {
   const server = await withServer();
   vi.stubGlobal('fetch', async () => Response.json(body, { status }));
   try {
