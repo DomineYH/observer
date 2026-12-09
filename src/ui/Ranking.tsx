@@ -39,6 +39,16 @@ const MINE_SHOWN = 10;
 /** A stored UTC ISO time as an ISO string in Korea time (UTC+9, no daylight saving), to be sliced for display. */
 const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString();
 
+/** 내 기록's last cell: the first that applies (#262 §2). */
+export function statusOf(r: StoredRun, remote: boolean): string {
+  if (r.sent === 'failed') return '못 보냄';
+  if (remote && r.sent === 'no') return '보내지 않음';
+  if (r.unverifiedWhy !== null) return `검증 안 됨(${r.unverifiedWhy})`;
+  if (r.ranked) return '랭킹 집계';
+  if (r.record.seedKind === 'daily' && (r.record.mode === 'standard' || r.record.mode === 'combat') && !r.dailyOk) return '일일 제외';
+  return '—';
+}
+
 /** The board the dialog opens on: 실전 when the game is 실전, otherwise 표준. */
 export const firstMode = (m: Mode): RankedMode => (m === 'combat' ? 'combat' : 'standard');
 
