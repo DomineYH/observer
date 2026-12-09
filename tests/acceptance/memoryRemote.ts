@@ -1,7 +1,8 @@
 // A Remote held in memory (#256 §2): the real 계정·기록 보관소 run against it without keys or a network.
+import type { Post } from '@adapters/supabase/records';
 import type { Remote } from '@adapters/supabase/remote';
 
-type Method = keyof Remote;
+type Method = keyof Remote | 'post';
 
 /** The fake and its state, which a test sets and reads directly. */
 export function memoryRemote() {
@@ -12,8 +13,11 @@ export function memoryRemote() {
     profiles: new Map<string, unknown>(),
     /** What runs() gives, newest first. */
     runs: [] as unknown[],
-    /** What board() gives. */
+    /** What board() gives, and what it was last asked. */
     boardRows: [] as unknown[],
+    boardAsked: [] as unknown[],
+    /** POST /api/submit-run's answer instead of the stand-in server's. */
+    answer: null as { status: number; body?: unknown } | null,
     /** Callsigns the table's check refuses. */
     refused: new Set<string>(),
     /** Methods that throw. */
@@ -55,8 +59,9 @@ export function memoryRemote() {
       m.profiles.set(userId, callsign);
       return 'ok';
     },
-    async board() {
+    async board(...asked) {
       await step('board');
+      m.boardAsked = asked;
       return m.boardRows;
     },
     async runs(limit) {
@@ -64,5 +69,22 @@ export function memoryRemote() {
       return m.runs.slice(0, limit);
     },
   };
-  return Object.assign(m, { remote });
+  /** The submit function's stand-in: keeps the run as verified and answers with the kept row. */
+  const post: Post = async (body, token) => {
+    await step('post');
+    const reply = (status: number, b?: unknown) => ({ ok: status >= 200 && status < 300, json: async () => b });
+    if (m.answer) return reply(m.answer.status, m.answer.body);
+    if (!m.session || token !== `token-${m.session}`) return reply(401);
+    const callsign = m.profiles.get(m.session);
+    if (callsign === undefined) return reply(403);
+    const s = JSON.parse(body);
+    delete s.replay.inputs;
+    const row = {
+      callsign, record: s.record, missions: s.missions, replay: s.replay, createdAt: new Date().toISOString(),
+      ranked: s.record.seedKind === 'daily' && s.record.mode !== 'training', dailyOk: s.record.seedKind === 'daily', unverifiedWhy: null,
+    };
+    m.runs.unshift(row);
+    return reply(200, row);
+  };
+  return Object.assign(m, { remote, post });
 }
