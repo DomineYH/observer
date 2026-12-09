@@ -525,9 +525,9 @@ test('랭킹: 창을 먼저 열어 불러오는 중을 보이고, 보드와 내 
   mineReqs[7]!.settle([]);
   await reopen;
 
-  // 6. RankingDialog accepts day and remote props and renders its opener and modal dialog.
+  // 6. RankingDialog accepts seedDay and remote props and renders its opener and modal dialog.
   const dialogHtml = renderToStaticMarkup(
-    <RankingDialog archive={archive} callsign="참새12" mode="combat" today="base" day={20261106} remote={true} scenarios={[BASE]} placements={PLACEMENTS} />,
+    <RankingDialog archive={archive} callsign="참새12" mode="combat" dailyScenarioId="base" seedDay={20261106} remote={true} scenarios={[BASE]} placements={PLACEMENTS} />,
   );
   expect(dialogHtml).toContain('<button type="button">랭킹</button>');
   expect(dialogHtml).toContain('<dialog aria-labelledby="ranking-title">');
