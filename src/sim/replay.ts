@@ -2,7 +2,7 @@ import { Hasher } from './hash';
 import { validInput } from './inputs';
 import { createSim } from './sim';
 import type { TerrainData } from './terrain';
-import type { CombatData, GunProfile, ReplayData, ReplayResult, Ref, Scenario } from './types';
+import type { CombatData, GunProfile, ReplayData, ReplayOutcome, ReplayResult, Ref, Scenario, Sim } from './types';
 import { MODES } from './types';
 import { SIM_VERSION } from './version';
 
@@ -91,11 +91,7 @@ export function validateReplay(x: unknown): { ok: true; data: ReplayData } | { o
   }
 }
 
-/** 재생기: a pure test tool. Records of another simVersion are not replayed. The caller passes the terrain the header names
- * (none = mock@1 regenerated from the seed), the scenario and the 포 프로파일 it names, and for a combat header the
- * 실전 자료 of its 판. Every replayed tick must advance: all 작전 준비 inputs and `start` sit
- * at t 0, and a game that ends (its clock stops) ends the record at that tick. */
-export function replay(d: ReplayData, terrain: TerrainData, scenario: Scenario, guns: GunProfile, combat?: CombatData): ReplayResult {
+function run(d: ReplayData, terrain: TerrainData, scenario: Scenario, guns: GunProfile, combat: CombatData | undefined, eachTick?: (sim: Sim) => void): { sim: Sim; ignored: number } {
   if (d.simVersion !== SIM_VERSION) throw new Error(`simVersion ${d.simVersion} is not this code's ${SIM_VERSION}`);
   if (scenario.id !== d.scenario.id || scenario.version !== d.scenario.version)
     throw new Error(`scenario ${scenario.id}@${scenario.version} is not the header's ${d.scenario.id}@${d.scenario.version}`);
@@ -107,8 +103,6 @@ export function replay(d: ReplayData, terrain: TerrainData, scenario: Scenario, 
   if (d.mode === 'combat' && combat?.version !== d.combatDataVersion)
     throw new Error(`combat data version ${combat?.version ?? 'none'} is not the header's ${d.combatDataVersion}`);
   const sim = createSim({ ...d, scenario, guns, terrain, combat: d.mode === 'combat' ? combat : undefined });
-  const chain = new Hasher();
-  const checkpoints: ReplayResult['checkpoints'] = [];
   let ignored = 0;
   let i = 0;
   for (let t = 0; t < d.totalTicks; t++) {
@@ -116,13 +110,32 @@ export function replay(d: ReplayData, terrain: TerrainData, scenario: Scenario, 
     while (i < d.inputs.length && d.inputs[i]!.t === t) i++;
     for (const ok of sim.step(d.inputs.slice(start, i)).accepted) if (!ok) ignored++;
     if (sim.state.tick !== t + 1) throw new Error(`replay: game not started at tick 0 (tick ${t} did not advance)`);
-    const hash = sim.hash();
-    chain.u32(parseInt(hash.slice(0, 8), 16));
-    chain.u32(parseInt(hash.slice(8), 16));
-    if (sim.state.tick % CHECKPOINT_TICKS === 0) checkpoints.push({ tick: sim.state.tick, hash });
+    eachTick?.(sim);
     // An ended game's clock stops: there is no tick past its terminal one, so the record must end there (총 틱 초과).
     if (sim.state.phase === 'ended' && t + 1 < d.totalTicks)
       throw new Error(`replay: the game ended at tick ${t + 1}, before totalTicks ${d.totalTicks}`);
   }
+  return { sim, ignored };
+}
+
+/** 재생기: a pure test tool. Records of another simVersion are not replayed. The caller passes the terrain the header names
+ * (none = mock@1 regenerated from the seed), the scenario and the 포 프로파일 it names, and for a combat header the
+ * 실전 자료 of its 판. Every replayed tick must advance: all 작전 준비 inputs and `start` sit
+ * at t 0, and a game that ends (its clock stops) ends the record at that tick. */
+export function replay(d: ReplayData, terrain: TerrainData, scenario: Scenario, guns: GunProfile, combat?: CombatData): ReplayResult {
+  const chain = new Hasher();
+  const checkpoints: ReplayResult['checkpoints'] = [];
+  const { sim, ignored } = run(d, terrain, scenario, guns, combat, (sim) => {
+    const hash = sim.hash();
+    chain.u32(parseInt(hash.slice(0, 8), 16));
+    chain.u32(parseInt(hash.slice(8), 16));
+    if (sim.state.tick % CHECKPOINT_TICKS === 0) checkpoints.push({ tick: sim.state.tick, hash });
+  });
   return { record: sim.record(), ignored, chain: chain.hex(), checkpoints };
+}
+
+/** 재생 검증's replay: the same rules as `replay()` without the state hash, and whether the game ended. */
+export function replayRecord(d: ReplayData, terrain: TerrainData, scenario: Scenario, guns: GunProfile, combat?: CombatData): ReplayOutcome {
+  const { sim, ignored } = run(d, terrain, scenario, guns, combat);
+  return { record: sim.record(), ignored, ended: sim.state.phase === 'ended' };
 }
