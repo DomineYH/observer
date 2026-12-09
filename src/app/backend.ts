@@ -16,6 +16,14 @@ export function selectBackend(value: string | undefined): Backend {
   throw new Error(`VITE_OBSERVER_BACKEND=${JSON.stringify(value)}: mock 또는 real이어야 한다`);
 }
 
+export interface RemoteEnv {
+  url: string | undefined;
+  key: string | undefined;
+}
+/** The pair rule: the real 계정·기록 보관소 only when both are non-empty; one alone is mock. */
+export const remoteOf = (env: RemoteEnv): boolean => Boolean(env.url) && Boolean(env.key);
+export const remote: boolean = remoteOf({ url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY });
+
 // 이음매 표: what each seam is under VITE_OBSERVER_BACKEND. The first two rows and the last differ: the two records and
 // voiceInputOf below; the others are wired in main.tsx the same way on both.
 //
