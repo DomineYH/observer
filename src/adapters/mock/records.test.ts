@@ -393,3 +393,15 @@ test('기록 보관소: 다른 키의 기록은 서로 보지 않는다', async 
   expect(local.load().map((r) => r.callsign)).toEqual(['다른키']);
   expect((await mockArchive(storage, isReplay).mine()).map((r) => r.callsign)).toEqual(['참새12']);
 });
+
+test('랭킹: 일일 보드는 그 시드 날짜의 기록만, 가짜 순위 행 없이', async () => {
+  const archive = mockArchive(memoryStorage(), isReplay);
+  await archive.submit(run('어제', { seed: 20261105 }));
+  await archive.submit(run('오늘', { seed: 20261106 }));
+  await archive.submit(run('내일', { seed: 20261107 }));
+  for (const b of BOARDS) expect((await archive.board('standard', 'base', b, 20261106)).map((r) => r.callsign), b).toEqual(['오늘']);
+  // Without a day: 전체 기간, as before.
+  const all = await archive.board('standard', 'base', 'total');
+  expect(all.filter((r) => !r.fake).map((r) => r.callsign).sort()).toEqual(['내일', '어제', '오늘']);
+  expect(all.filter((r) => r.fake)).toHaveLength(12);
+});
