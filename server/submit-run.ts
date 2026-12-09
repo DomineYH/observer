@@ -26,18 +26,27 @@ export const rowOf = (run: NewRun) => ({
   unverified_why: run.unverifiedWhy,
 });
 
+/** A store call that failed: its name and the upstream error code, nothing else the upstream error said (#260 §3). */
+class StoreFailure extends Error {
+  constructor(readonly operation: string, readonly code: unknown) {
+    super(operation);
+  }
+}
+const failed = (operation: string, error: { code?: unknown }) => new StoreFailure(operation, error.code);
+
 function supabaseStore(client: SupabaseClient): RunStore {
   return {
     async userOf(token) {
       const { data, error } = await client.auth.getUser(token);
-      // Auth refused the token, or its session or user is gone (403 session_not_found); any other failure is a 500
-      if (isAuthApiError(error) || isAuthSessionMissingError(error)) return null;
-      if (error) throw error;
+      // Auth refused the token, or its session or user is gone (403 session_not_found); any other failure, its rate limit
+      // (429) included, is a 500
+      if ((isAuthApiError(error) && (error.status === 401 || error.status === 403)) || isAuthSessionMissingError(error)) return null;
+      if (error) throw failed('userOf', error);
       return data.user?.id ?? null;
     },
     async callsignOf(userId) {
       const { data, error } = await client.from('profiles').select('callsign').eq('id', userId).maybeSingle();
-      if (error) throw error;
+      if (error) throw failed('callsignOf', error);
       return data?.callsign ?? null;
     },
     async recentCount(userId, sinceMs) {
@@ -46,12 +55,12 @@ function supabaseStore(client: SupabaseClient): RunStore {
         .select('id', { count: 'exact', head: true })
         .eq('user_id', userId)
         .gte('created_at', new Date(sinceMs).toISOString());
-      if (error) throw error;
+      if (error) throw failed('recentCount', error);
       return count ?? 0;
     },
     async insert(run) {
       const { data, error } = await client.from('runs').insert(rowOf(run)).select('ranked').single();
-      if (error) throw error;
+      if (error) throw failed('insert', error);
       return { ranked: data.ranked };
     },
   };
@@ -70,7 +79,20 @@ async function loadMungyeong(): Promise<TerrainData> {
 export const terrainOf: SubmitDeps['terrainOf'] = async (header) =>
   header.terrain ? (mungyeong ??= loadMungyeong()) : generateTerrain(header.seed);
 
-/** submitRun, its log line printed; an exception is an empty 500 with its stack on console.error. */
+/** What console.error gets of an exception: its name, a store call's operation and code, and its frames. Never its message
+ * or anything else on it, which may carry the body, a token or row data (#260 §3). */
+function printable(e: unknown) {
+  if (!(e instanceof Error)) return { error: typeof e };
+  const code = (e as { code?: unknown }).code;
+  return {
+    error: e.name,
+    operation: e instanceof StoreFailure ? e.operation : null,
+    code: typeof code === 'string' && /^[\w.-]{1,40}$/.test(code) ? code : null,
+    stack: (e.stack ?? '').split('\n').filter((l) => /^ {4}at /.test(l)),
+  };
+}
+
+/** submitRun, its log line printed; an exception is an empty 500 with printable() on console.error. */
 export async function handle(request: Request, deps: SubmitDeps): Promise<Response> {
   const received = deps.now();
   try {
@@ -78,7 +100,7 @@ export async function handle(request: Request, deps: SubmitDeps): Promise<Respon
     console.log(JSON.stringify(log));
     return response;
   } catch (e) {
-    console.error(e instanceof Error ? e.stack : e);
+    console.error(JSON.stringify(printable(e)));
     const log: SubmitLog = { status: 500, why: 'exception', ms: deps.now() - received, ticks: null, kind: null, user: null };
     console.log(JSON.stringify(log));
     return new Response(null, { status: 500 });
