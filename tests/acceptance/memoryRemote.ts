@@ -22,16 +22,17 @@ export function memoryRemote() {
     refused: new Set<string>(),
     /** Methods that throw. */
     failing: new Set<Method>(),
-    /** Methods that answer only after this many ms. */
+    /** Methods that answer only after this many ms; a signal that aborts first fails them, as fetch does. */
     delayMs: {} as Partial<Record<Method, number>>,
     /** The requests made, in order (userId and token read the local session: not requests). */
     calls: [] as string[],
     users: 0,
   };
-  async function step(name: Method) {
+  async function step(name: Method, signal?: AbortSignal) {
     if (name !== 'userId' && name !== 'token') m.calls.push(name);
     const ms = m.delayMs[name];
     if (ms !== undefined) await new Promise((r) => setTimeout(r, ms));
+    signal?.throwIfAborted();
     if (m.failing.has(name)) throw new Error(`${name}: 실패`);
   }
   const remote: Remote = {
@@ -52,8 +53,8 @@ export function memoryRemote() {
       await step('callsign');
       return m.profiles.get(userId) ?? null;
     },
-    async setCallsign(userId, callsign) {
-      await step('setCallsign');
+    async setCallsign(userId, callsign, signal) {
+      await step('setCallsign', signal);
       if (m.refused.has(callsign)) return 'refused';
       for (const [id, c] of m.profiles) if (id !== userId && String(c).toLowerCase() === callsign.toLowerCase()) return 'taken';
       m.profiles.set(userId, callsign);

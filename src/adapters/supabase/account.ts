@@ -63,7 +63,11 @@ export function supabaseAccount(remote: Remote, storage: Pick<Storage, 'getItem'
       let answer: Awaited<ReturnType<Remote['setCallsign']>>;
       try {
         // The sign-in is the claim's (#251 §1): no user is made before someone names themselves.
-        answer = await within(CLAIM_MS, async () => remote.setCallsign((await remote.userId()) ?? (await remote.signIn()), callsign));
+        answer = await within(CLAIM_MS, async (signal) => {
+          const user = (await remote.userId()) ?? (await remote.signIn());
+          signal.throwIfAborted(); // already answered unavailable: the current callsign stays (#251 §7)
+          return remote.setCallsign(user, callsign, signal);
+        });
       } catch {
         return { ok: false, reason: 'unavailable' };
       }
