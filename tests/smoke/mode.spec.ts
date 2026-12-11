@@ -697,9 +697,9 @@ async function toEffect(page: Page) {
   return { composer, log, send };
 }
 
-test('F-07: 효과 보고는 모드 전환에 다시 채워진다 — 화면', async ({ page }) => {
+test('F-07: 모드 전환 뒤에는 효과를 다시 골라야 한다 — 화면', async ({ page }) => {
   test.setTimeout(180_000);
-  const { composer } = await toEffect(page);
+  const { composer, send } = await toEffect(page);
   const effect = composer.getByRole('combobox', { name: '효과' });
   const action = composer.getByRole('combobox', { name: '다음 조치' });
   await effect.selectOption('ineffective');
@@ -707,14 +707,16 @@ test('F-07: 효과 보고는 모드 전환에 다시 채워진다 — 화면', a
   const direction = composer.getByRole('textbox', { name: '방향' });
   await direction.fill('0800');
   await switchTo(page, '훈련');
-  await expect(effect).toHaveValue('neutralized');
+  await expect(effect).toHaveValue('');
   await expect(action).toHaveValue('eom');
+  await expect(send).toBeDisabled();
   await expect(direction).toHaveCount(0);
 });
 
 test('F-07: 전이사격은 모드 전환에 다시 채워진다 — 화면', async ({ page }) => {
   test.setTimeout(180_000);
   const { composer, log, send } = await toEffect(page);
+  await composer.getByRole('combobox', { name: '효과' }).selectOption('ineffective');
   await send.click(); // 임무끝
   await expect(log).toContainText('임무끝', { timeout: 10_000 });
   const shift = page.getByRole('region', { name: '전이사격' });
@@ -975,6 +977,7 @@ test('F-07: 전이 표적성질은 끝난 소대를 뺀다', async ({ page }) =>
   await expect(composer).toContainText('효과를 관측하십시오.', { timeout: 90_000 });
   await speedTo(page, 1);
   await expect(page.getByRole('region', { name: '표적 목록' })).toContainText(/파괴|무력화/); // it has a fate
+  await composer.getByRole('combobox', { name: '효과' }).selectOption('neutralized');
   await send.click(); // 임무끝
 
   const shift = page.getByRole('region', { name: '전이사격' });
@@ -1121,6 +1124,7 @@ test('F-07: 위치 보고 생략은 입력기를 다시 채운다 — 화면', a
   await send.click();
   await speedTo(page, 8);
   await expect(composer).toContainText('효과를 관측하십시오.', { timeout: 90_000 });
+  await composer.getByRole('combobox', { name: '효과' }).selectOption('ineffective');
   await send.click(); // 임무끝
   const shift = page.getByRole('region', { name: '전이사격' });
   await expect(shift).toBeVisible({ timeout: 15_000 });

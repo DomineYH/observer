@@ -10,6 +10,7 @@ import { corr, DESC_AMC, openRadio, radioEvents, send, toReady, untilImpact } fr
 import { flatTerrain } from '../../tests/acceptance/terrain';
 import { Composer } from './Composer';
 import { LowerTabs, type Tab } from './LowerTabs';
+import type { Fill } from './radio/matching';
 import { RadioLog, type LogLine } from './RadioLog';
 import { readbackInput, type Entry } from './readback';
 import { ReadbackBox, ReadbackForm } from './ReadbackBox';
@@ -32,8 +33,8 @@ const at = (lines: readonly LogLine[], speaker: string, kind: string) =>
 const MTO = /^\d\d:\d\d 기러기 사격지휘통보, 포대, /;
 const HELD = '복창을 먼저 보내십시오';
 const NAMES = { callsign: '갈매기', gridLetters: 'CH' };
-const composer = (s: Sim, stage: RadioStage) =>
-  renderToStaticMarkup(<Composer stage={stage} live platoons={s.state.platoons} names={NAMES} grid={flatTerrain().grid} mode={s.state.mode} send={() => {}} state={s.state} />);
+const composer = (s: Sim, stage: RadioStage, spoken?: Fill) =>
+  renderToStaticMarkup(<Composer stage={stage} live platoons={s.state.platoons} names={NAMES} grid={flatTerrain().grid} mode={s.state.mode} send={() => {}} state={s.state} spoken={spoken} />);
 /** Each 송신 button: true when it can be pressed. */
 const sendable = (html: string) => [...html.matchAll(/<button type="button"( disabled="")?>송신<\/button>/g)].map((m) => !m[1]);
 
@@ -106,16 +107,17 @@ test('실전: 복창 상자 — 복창할 교신은 4초 보이고 가려지며 
     for (let k = 0; k < 4000 && s.state.radio.stage !== 'effect'; k++) s.step([]);
     radioEvents(s, 400);
   }
+  const report = (s: Sim) => composer(s, 'effect', { form: 'eom', effect: 'ineffective' });
   expect(box(sim)).toBe('복창: 하나발 떳다 · 밀린 복창 2하나발 떳다, 잠깐대기.복창 송신');
-  expect(sendable(composer(sim, 'effect'))).toEqual([false]);
-  expect(text(composer(sim, 'effect'))).toContain(HELD);
-  expect(sendable(composer(twin, 'effect'))).toEqual([true]);
-  expect(text(composer(twin, 'effect'))).not.toContain(HELD);
+  expect(sendable(report(sim))).toEqual([false]);
+  expect(text(report(sim))).toContain(HELD);
+  expect(sendable(report(twin))).toEqual([true]);
+  expect(text(report(twin))).not.toContain(HELD);
   send(sim, readbackInput('shot', right)!);
-  expect(sendable(composer(sim, 'effect'))).toEqual([false]);
+  expect(sendable(report(sim))).toEqual([false]);
   send(sim, readbackInput('rounds_complete', right)!);
-  expect(sendable(composer(sim, 'effect'))).toEqual([true]);
-  expect(text(composer(sim, 'effect'))).not.toContain(HELD);
+  expect(sendable(report(sim))).toEqual([true]);
+  expect(text(report(sim))).not.toContain(HELD);
   // 지명사: 준비 쏴 waits for the 사격지휘통보 readback.
   const amc = game('combat');
   const amcStd = game('standard');

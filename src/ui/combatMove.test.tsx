@@ -12,6 +12,7 @@ import { flatTerrain } from '../../tests/acceptance/terrain';
 import { Composer } from './Composer';
 import { CorrectionForm } from './CorrectionForm';
 import { MoveTo } from './MapPanel';
+import type { Fill } from './radio/matching';
 
 const SCENARIO = { ...BASE_SCENARIO, units: [] };
 const TERRAIN = flatTerrain();
@@ -54,8 +55,8 @@ function press(line: ReactElement): boolean {
   (button?.props as { onClick: () => void } | undefined)?.onClick();
   return !!button;
 }
-const composer = (sim: Sim) =>
-  renderToStaticMarkup(<Composer stage={sim.state.radio.stage} live platoons={sim.state.platoons} names={NAMES} grid={TERRAIN.grid} mode={sim.state.mode} send={() => {}} state={sim.state} />);
+const composer = (sim: Sim, spoken?: Fill) =>
+  renderToStaticMarkup(<Composer stage={sim.state.radio.stage} live platoons={sim.state.platoons} names={NAMES} grid={TERRAIN.grid} mode={sim.state.mode} send={() => {}} state={sim.state} spoken={spoken} />);
 const sendable = (html: string) => [...html.matchAll(/<button type="button"( disabled="")?>송신<\/button>/g)].map((m) => !m[1]);
 const WALKING = '이동 중에는 수정을 보낼 수 없습니다';
 
@@ -123,7 +124,8 @@ test('실전: 임무 중 관측소 이동 — 화면: 걷는 동안에도 임무
   for (const kind of ['shot', 'rounds_complete']) send(sim, { a: 'readback', v: [kind] });
   // The report is owed and the post set up, but the mission is not over: no 위치 보고 form yet.
   expect([sim.state.reportDue, sim.state.post.state]).toEqual([true, 'ready']);
-  const effect = composer(sim);
+  const report = { form: 'eom', effect: 'ineffective' } as const;
+  const effect = composer(sim, report);
   expect(effect).not.toContain('aria-label="위치 보고"');
   expect(sendable(effect)).toEqual([true]); // 임무끝
   expect(send(sim, EOM('ineffective')).ok).toBe(true);
@@ -131,7 +133,7 @@ test('실전: 임무 중 관측소 이동 — 화면: 걷는 동안에도 임무
   expect(after).toContain('<section aria-label="위치 보고">');
   expect(text(after)).not.toContain('경고명령'); // no call before the report or its skip, as before
 
-  // Still walking when the 효력사 is over: the words stand, and 임무끝 (the form's first choice) can be sent.
+  // Still walking when the 효력사 is over: the words stand, and the filled 임무끝 can be sent.
   const far = mission('combat', CALL_FFE);
   expect(send(far, MOVE(TO.x, TO.y)).ok).toBe(true);
   until(far, () => !!owed(far)?.mto);
@@ -139,7 +141,8 @@ test('실전: 임무 중 관측소 이동 — 화면: 걷는 동안에도 임무
   until(far, () => far.state.radio.stage === 'effect' && !!owed(far)?.rounds_complete);
   for (const kind of ['shot', 'rounds_complete']) send(far, { a: 'readback', v: [kind] });
   expect(far.state.post.state).toBe('moving');
-  expect(text(composer(far))).toContain(WALKING);
-  expect(sendable(composer(far))).toEqual([true]);
+  const walking = composer(far, report);
+  expect(text(walking)).toContain(WALKING);
+  expect(sendable(walking)).toEqual([true]);
   expect(send(far, EOM('ineffective')).ok).toBe(true);
 });
