@@ -45,17 +45,17 @@ async function centerViewOnRing(page: Page, view: Locator, ring: Locator) {
   await nextFrames(page);
 }
 
-test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·포커스 유지·강평·저장·다시 하기', async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.goto('/?timescale=4');
-
-  // First-visit non-modal entry strip above 작전 준비 -> enter ?tutorial=1&timescale=4.
-  const entry = page.getByRole('region', { name: '튜토리얼', exact: true });
-  await expect(entry).toBeVisible();
-  await expect(entry).toHaveAttribute('data-state', 'first-visit');
-  await expect(entry).toContainText('처음이신가요?');
-  await entry.getByRole('button', { name: '튜토리얼 시작', exact: true }).click();
-  await expect(page).toHaveURL(/\?tutorial=1&timescale=4$/);
+async function toTutorialDescription(page: Page, miss = false) {
+  await page.goto(miss ? '/?tutorial=1&timescale=4' : '/?timescale=4');
+  if (!miss) {
+    // First-visit non-modal entry strip above 작전 준비.
+    const entry = page.getByRole('region', { name: '튜토리얼', exact: true });
+    await expect(entry).toBeVisible();
+    await expect(entry).toHaveAttribute('data-state', 'first-visit');
+    await expect(entry).toContainText('처음이신가요?');
+    await entry.getByRole('button', { name: '튜토리얼 시작', exact: true }).click();
+    await expect(page).toHaveURL(/\?tutorial=1&timescale=4$/);
+  }
 
   const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
   const overlay = page.locator('svg[data-tutorial-overlay="true"]');
@@ -71,7 +71,7 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   await expect(bar).toContainText('튜토리얼 1/10');
   await expect(bar).toContainText('관측소 고르기');
   await expect(overlay).toHaveCSS('pointer-events', 'none');
-  await everyControlNamed(page);
+  if (!miss) await everyControlNamed(page);
 
   const mapRing = overlay.locator('circle.tutorial-ring');
   await expect(mapRing).toHaveCount(1);
@@ -129,6 +129,7 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   const warning = composer.getByRole('combobox', { name: '경고명령' });
   await expect(warning).toBeVisible({ timeout: 15_000 });
   await expect(warning).toHaveValue('adjust');
+  if (miss) await warning.selectOption('ffe');
   await send.click();
   await expect(bar).toContainText('튜토리얼 6/10');
   await expect(bar).toContainText('표적위치 송신');
@@ -143,14 +144,40 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   const t0 = await ticks(page);
   await expect.poll(() => ticks(page), { timeout: 10_000 }).toBeGreaterThan(t0);
   await expect(east).toBeFocused();
+  if (miss) await east.fill(String(Number(await east.inputValue()) + 60));
   await send.click();
   await expect(bar).toContainText('튜토리얼 7/10');
   await expect(bar).toContainText('표적성질 송신');
 
-  // Step 7 (send-desc): identified infantry platoon preselected -> send.
+  // Step 7 (send-desc): the identified platoon is on offer even when aiming off it.
   const targetSel = composer.getByRole('combobox', { name: '표적성질' });
   await expect(targetSel).toBeVisible({ timeout: 15_000 });
+  if (miss) await targetSel.selectOption({ label: '이동중인 적 보병 1개 소대' });
   await expect(targetSel).not.toHaveValue('{"targetType":"unknown"}');
+  return { bar, composer, log, send };
+}
+
+test('스모크: 튜토리얼 9단계 — 살아 있는 적에는 후속 사격을 안내한다', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { bar, composer, log, send } = await toTutorialDescription(page, true);
+  await send.click();
+  await expect(composer.getByRole('combobox', { name: '효과', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(bar).toContainText('튜토리얼 9/10');
+  await expect(bar).toContainText('적이 아직 살아 있습니다.');
+  await expect.soft(bar).not.toContainText("'임무끝'", { timeout: 500 });
+  await expect.soft(bar.locator('.tutorial-bar-note')).toContainText(/재효력사.*수정 후 효력사.*송신/, { timeout: 500 });
+  await expect(page.getByRole('region', { name: '표적 목록' })).toContainText('전투력 100%');
+  await expect.soft(composer.getByRole('status', { name: '보낼 문장' })).not.toContainText('무력화', { timeout: 500 });
+  await expect.soft(send).toBeDisabled({ timeout: 500 });
+  const before = await ticks(page);
+  await send.evaluate((button: HTMLButtonElement) => button.click());
+  await expect.poll(() => ticks(page)).toBeGreaterThan(before);
+  await expect(log).not.toContainText('임무끝');
+});
+
+test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·포커스 유지·강평·저장·다시 하기', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { bar, composer, log, send } = await toTutorialDescription(page);
   await send.click();
   await expect(bar).toContainText('튜토리얼 8/10');
   await expect(bar).toContainText('수정 및 효력사 요청');
@@ -177,6 +204,7 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   await send.click();
   await expect(bar).toContainText('튜토리얼 9/10');
   await expect(bar).toContainText('효과 관측과 임무끝');
+  await expect.soft(bar, '효력사가 진행 중이면 임무끝 송신을 안내하지 않는다').not.toContainText("'임무끝'", { timeout: 500 });
 
   // Step 9 (send-eom): wait for FFE effect & tutorial auto-pause (if a slow runner leaves survivors, follow up with 수정 후 효력사 drop 150), then pick matching effect and send 임무끝.
   const effectSel = composer.getByRole('combobox', { name: '효과' });
@@ -186,6 +214,9 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
     await expect(bar).toContainText(/시간이 잠시 멈췄습니다\.|적이 아직 살아 있습니다\./, { timeout: 10_000 });
     const barText = (await bar.textContent()) ?? '';
     if (barText.includes('시간이 잠시 멈췄습니다.')) break;
+    await expect(bar).not.toContainText("'임무끝'");
+    await expect(bar.locator('.tutorial-bar-note')).toContainText(/재효력사.*수정 후 효력사.*송신/);
+    await effectSel.selectOption('ineffective');
     await actionSel.selectOption('corr');
     await composer.getByRole('combobox', { name: '사거리', exact: true }).selectOption('drop');
     await composer.getByRole('textbox', { name: '사거리 거리' }).fill('150');
@@ -193,7 +224,16 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
     await expect(effectSel).toHaveCount(0, { timeout: 10_000 });
   }
   await expect(bar).toContainText('시간이 잠시 멈췄습니다.');
+  await expect.soft(bar.locator('.tutorial-bar-inst')).toContainText(/효과를 고르고.*'임무끝'.*'송신'/, { timeout: 500 });
   await expect(page.getByRole('button', { name: '재개', exact: true })).toBeVisible();
+  await expect.soft(effectSel).toHaveValue('', { timeout: 500 });
+  await expect.soft(effectSel.locator('option:checked')).toHaveText('효과 선택', { timeout: 500 });
+  await expect(actionSel).toHaveValue('eom');
+  for (const action of ['eom', 'repeat', 'corr']) {
+    await actionSel.selectOption(action);
+    await expect.soft(send, `효과를 고르기 전 ${action} 송신`).toBeDisabled({ timeout: 500 });
+  }
+  await actionSel.selectOption('eom');
   const shown = (await composer.textContent())!.match(/\(훈련\) 표적 1 실제 사상 \d+\/\d+ \((\d+)%\)/);
   expect(shown).not.toBeNull();
   const pct = Number(shown![1]);

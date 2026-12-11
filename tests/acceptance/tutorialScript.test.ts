@@ -240,6 +240,7 @@ for (const field of FIELDS) {
       expect(g.sim.state.radio.stage).toBe('effect');
       expect(g.sim.state.endAt).toBeGreaterThanOrEqual(0);
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, note: HINTS.paused });
+      expect(g.view.instruction).toMatch(/효과를 고르고.*'임무끝'.*'송신'/);
       expect(g.pauses).toBe(1);
       expect(g.send(EOM('neutralized'))).toBe(true);
       expect(g.view).toMatchObject({ step: 'review-debrief', section: 4, status: 'active', shouldAutoPause: false, target: { kind: 'none' } });
@@ -373,7 +374,7 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.ffeFlight });
       g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
       expect(g.sim.state.radio.stage).toBe('effect');
-      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom') });
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER });
       expect(g.steps).toEqual(IDS.filter((id) => id !== 'send-corr' && id !== 'review-debrief'));
     }, 60_000);
 
@@ -406,7 +407,7 @@ for (const field of FIELDS) {
 
       g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
       expect(g.sim.state.radio.stage).toBe('effect');
-      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom') });
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER });
       expect(g.steps).toEqual(['pick-op', 'start-op', 'identify-target', 'lase-target', 'send-desc', 'send-eom']);
     }, 60_000);
 
@@ -445,7 +446,10 @@ for (const field of FIELDS) {
       g.until(() => g.sim.state.radio.stage === 'effect');
       expect(g.sim.state.endAt).toBe(-1);
       expect([g.paused, g.pauses]).toEqual([false, 0]);
-      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom'), note: HINTS.alive });
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER });
+      const guidance = [g.view.instruction, g.view.note].join(' ');
+      expect(guidance).not.toContain('임무끝');
+      expect(guidance).toMatch(/재효력사.*수정 후 효력사.*송신/);
       g.tick(); // the clock runs on
       expect(g.send(EOM('ineffective'))).toBe(true); // 임무끝 with the platoon still up -> radio returns to idle
       expect(g.sim.state.radio.stage).toBe('idle');
@@ -465,7 +469,7 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-corr'), note: undefined });
       expect(g.send(g.correction('ffe'))).toBe(true);
       g.until(() => g.paused);
-      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-eom'), note: HINTS.paused });
+      expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, note: HINTS.paused });
       expect(g.send(EOM('neutralized'))).toBe(true);
       expect(g.view.step).toBe('review-debrief');
     }, 60_000);
