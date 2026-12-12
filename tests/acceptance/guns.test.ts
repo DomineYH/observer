@@ -50,7 +50,7 @@ describe('포 프로파일: 시뮬레이션은 넘겨받은 프로파일의 수�
     expect(volley({ ...BASE_GUNS, sheaf: BASE_GUNS.sheaf.slice(0, 2) }).impacts).toHaveLength(6); // the sheaf's length is the gun count
     const slow = volley({ ...BASE_GUNS, tof: { baseS: 30, sPerKm: 2.6 } });
     expect(slow.impacts[0]!.tick - slow.shot - (base.impacts[0]!.tick - base.shot)).toBe(540); // 27 s more 비과시간
-    // One gun without jitter: its first round lands exactly the profile's 비과시간 after 하나발 떳다, for each coefficient.
+    // One gun without jitter: its first round lands exactly the profile's 비과시간 after 하나발 떴다, for each coefficient.
     for (const tof of [BASE_GUNS.tof, { baseS: 30, sPerKm: 2.6 }, { baseS: 3, sPerKm: 5 }]) {
       const v = volley({ ...STILL, tof });
       expect(v.impacts[0]!.tick - v.shot, JSON.stringify(tof)).toBe(Math.ceil((tof.baseS + (D / 1000) * tof.sPerKm) * 20));

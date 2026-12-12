@@ -277,13 +277,13 @@ export function runAct(s: SimState, ctx: Ctx, act: Act): void {
           m.flights.splice(i, 0, f);
           schedule(s, f.at, 'impact');
         }
-      const done = s.tick + secTicks(last + 2.3); // 마감탄 떳다, 2.3 s after the last gun fired
+      const done = s.tick + secTicks(last + 2.3); // 마감탄 떴다, 2.3 s after the last gun fired
       schedule(s, done, 'rounds_complete');
-      // 효과 관측 2.5 s after the last round lands, and not before 2 s after 마감탄 떳다
+      // 효과 관측 2.5 s after the last round lands, and not before 2 s after 마감탄 떴다
       schedule(s, Math.max(done + secTicks(2), m.flights.at(-1)!.at + secTicks(2.5)), 'effect_open');
       break;
     }
-    case 'shot_readback': // 하나발 떳다, 잠깐대기: the observer's readback goes out by itself
+    case 'shot_readback': // 하나발 떴다, 잠깐대기: the observer's readback goes out by itself
       say({ speaker: 'observer', ending: 'wait', kind: 'shot' });
       break;
     case 'impact': {
@@ -306,7 +306,7 @@ export function runAct(s: SimState, ctx: Ctx, act: Act): void {
       if (m.readback) m.readback.rounds_complete = true;
       else after(s, 1.2, 'rounds_complete_readback');
       break;
-    case 'rounds_complete_readback': // 마감탄 떳다, 잠깐대기: the observer's readback goes out by itself
+    case 'rounds_complete_readback': // 마감탄 떴다, 잠깐대기: the observer's readback goes out by itself
       say({ speaker: 'observer', ending: 'wait', kind: 'rounds_complete' });
       break;
     case 'effect_open':

@@ -46,7 +46,7 @@ const roundsOf = (events: readonly SimEvent[]) => {
   return mto.kind === 'mto' ? mto.slots.rounds : 0;
 };
 
-/** From 하나발 떳다 on, everything up to 마감탄 떳다's readback and 60 s more: by then every round has landed. */
+/** From 하나발 떴다 on, everything up to 마감탄 떴다's readback and 60 s more: by then every round has landed. */
 function volley(sim: Sim) {
   const events = until(sim, saying('observer', 'rounds_complete'));
   events.push(...quiet(sim, 1200));
@@ -77,7 +77,7 @@ function expectSheaf(impacts: readonly ImpactEvent[]) {
 describe('F-07: 바로 효력사', () => {
   const D = desc(2, 'quick', 'ready', 0, 'unknown');
 
-  test('효력사 호출이면 수정탄 없이 포대가 효력사를 쏘고 마감탄 떳다가 온다', () => {
+  test('효력사 호출이면 수정탄 없이 포대가 효력사를 쏘고 마감탄 떴다가 온다', () => {
     const sim = opened();
     const before = toReady(sim, D, CALL_FFE);
     const rounds = roundsOf(before);
@@ -96,9 +96,9 @@ describe('F-07: 바로 효력사', () => {
     const [shot, readback, complete, completeBack] = talk;
     expect(shot!.tick - ready.tick).toBe(30); // 준비되는 대로: 1.5 s after 사격준비 끝
     expect(readback!.tick - shot!.tick).toBe(24);
-    // 마감탄 떳다 2.3 s after the last gun fired: the last round goes 9 s per round after the first, + up to 2.2 s.
-    within(complete!.tick - shot!.tick, Math.ceil(((rounds - 1) * 9 + 2.3) * 20), Math.ceil(((rounds - 1) * 9 + 4.5) * 20), '마감탄 떳다');
-    expect(spoken(radioSentence(complete!.utterance, NAMES))).toBe('마감탄 떳다, 이상.');
+    // 마감탄 떴다 2.3 s after the last gun fired: the last round goes 9 s per round after the first, + up to 2.2 s.
+    within(complete!.tick - shot!.tick, Math.ceil(((rounds - 1) * 9 + 2.3) * 20), Math.ceil(((rounds - 1) * 9 + 4.5) * 20), '마감탄 떴다');
+    expect(spoken(radioSentence(complete!.utterance, NAMES))).toBe('마감탄 떴다, 이상.');
     expect(completeBack!.tick - complete!.tick).toBe(24);
 
     // No adjusting round: every impact is part of the battery's volleys, each a quick-fuze round.
@@ -132,7 +132,7 @@ describe('F-07: 바로 효력사', () => {
     expect(fire.ok).toBe(true);
     const events = volley(sim);
     const shot = events.find(saying('fdc', 'shot'))!;
-    within(shot.tick - fire.events[0]!.tick, 20, 40, '준비 쏴 → 하나발 떳다');
+    within(shot.tick - fire.events[0]!.tick, 20, 40, '준비 쏴 → 하나발 떴다');
     expectVolleys(events.filter(isImpact), roundsOf(before));
   });
 });

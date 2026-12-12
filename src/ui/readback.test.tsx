@@ -52,7 +52,7 @@ test('실전: 복창 상자 — 복창할 교신은 4초 보이고 가려지며 
   for (const m of ['standard', 'training'] as const) expect(shown(std, came + 60_000, m)[at(std, 'fdc', 'mto')], m).toMatch(MTO);
   expect(shown(log, came + 4000).filter((x) => x.endsWith('(가려짐)'))).toHaveLength(1); // nothing else is covered
 
-  // The adjusting round: 하나발 떳다 is owed too. The box asks the first that came, and shows how many are owed.
+  // The adjusting round: 하나발 떴다 is owed too. The box asks the first that came, and shows how many are owed.
   for (const [s, l] of [[sim, log], [twin, std]] as const) l.push(...timed(untilImpact(s).said), ...timed(radioEvents(s, 30)));
   const box = (s: Sim) => text(renderToStaticMarkup(<ReadbackBox mission={s.state.missions.at(-1)} queued={[]} send={() => {}} />)).replace(/\s+/g, ' ');
   expect(box(sim)).toBe('복창: 사격지휘통보 · 밀린 복창 2사격지휘통보, 포대, 순발신관접근신관, 발, 지명사, 표적번호 알파브라보 , 잠깐대기.복창 송신');
@@ -101,14 +101,14 @@ test('실전: 복창 상자 — 복창할 교신은 4초 보이고 가려지며 
   expect(shown(log, fixed + 60_000).filter((x) => x.endsWith('(가려짐)'))).toEqual([]);
   expect(box(sim)).toBe('');
   expect(text(composer(sim, 'adjust'))).not.toContain(HELD);
-  // 효력사: 하나발 떳다 and 마감탄 떳다 owed; 임무끝 · 재효력사 cannot be sent until both are read back.
+  // 효력사: 하나발 떴다 and 마감탄 떴다 owed; 임무끝 · 재효력사 cannot be sent until both are read back.
   for (const s of [sim, twin]) {
     expect(send(s, corr(4720, 'right', 60, 'drop', 200, 'ffe')).ok).toBe(true);
     for (let k = 0; k < 4000 && s.state.radio.stage !== 'effect'; k++) s.step([]);
     radioEvents(s, 400);
   }
   const report = (s: Sim) => composer(s, 'effect', { form: 'eom', effect: 'ineffective' });
-  expect(box(sim)).toBe('복창: 하나발 떳다 · 밀린 복창 2하나발 떳다, 잠깐대기.복창 송신');
+  expect(box(sim)).toBe('복창: 하나발 떴다 · 밀린 복창 2하나발 떴다, 잠깐대기.복창 송신');
   expect(sendable(report(sim))).toEqual([false]);
   expect(text(report(sim))).toContain(HELD);
   expect(sendable(report(twin))).toEqual([true]);

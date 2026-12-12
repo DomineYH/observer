@@ -199,7 +199,7 @@ const ROWS: [row: string, file: string, name: string, sim: boolean][] = [
   ['탄도 · 수정탄', 'tests/acceptance/fire.test.ts', '수정탄은 중앙 포 한 발만 떨어진다', true],
   ['탄도 · 수정탄 (중앙 포)', 'tests/acceptance/fire.test.ts', '수정탄은 포대 중앙의 조준점에 떨어진다', true],
   ['탄도 · 수정탄 (순발신관)', 'tests/acceptance/ffe.test.ts', '접근신관 효력사는 공중 파열로 알려지고 수정탄은 순발이다', true],
-  ['탄도 · 효력사 간격', 'tests/acceptance/ffe.test.ts', '효력사 호출이면 수정탄 없이 포대가 효력사를 쏘고 마감탄 떳다가 온다', true],
+  ['탄도 · 효력사 간격', 'tests/acceptance/ffe.test.ts', '효력사 호출이면 수정탄 없이 포대가 효력사를 쏘고 마감탄 떴다가 온다', true],
   ['수정 · 단위·기준선 (단위)', 'tests/acceptance/fire.test.ts', '좌우는 10 m, 사거리는 50 m로 맞추고 0이 된 축은 뺀다', false],
   ['수정 · 단위·기준선 (단위만큼 옮겨 떨어진다)', 'tests/acceptance/fire.test.ts', '다음 수정탄은 맞춘 값만큼 옮겨 떨어진다', true],
   ['수정 · 단위·기준선 (기준선)', 'tests/acceptance/fire.test.ts', '첫 수정은 방향이 있어야 하고 그 방향을 기준선으로 옮긴다', true],

@@ -50,7 +50,7 @@ const FORMATS = new Map<string, Format>([
   ['pos', [[range('easting'), range('northing')]]], // 위치 보고: 동 · 북 4자리
   ['pos_skip', [[]]], // 위치 보고 생략: no values
   ['mode', [[SWITCH_MODES]]], // 모드: training · standard
-  // 복창 (실전): 사격지휘통보 with the values put in (신관, 발수, 통제, 표적번호), 하나발 떳다, 마감탄 떳다
+  // 복창 (실전): 사격지휘통보 with the values put in (신관, 발수, 통제, 표적번호), 하나발 떴다, 마감탄 떴다
   ['readback', [[['mto'], FUZES, range('rounds'), CONTROLS, range('targetNumber')], [['shot']], [['rounds_complete']]]],
 ]);
 

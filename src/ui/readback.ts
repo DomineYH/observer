@@ -28,7 +28,7 @@ export function hiddenLines(lines: readonly Line[], now: number, shownMs = SHOWN
 }
 
 export type Owed = 'mto' | 'shot' | 'rounds_complete';
-/** The owed readbacks, first come first: in a mission 기러기 says 사격지휘통보, then 하나발 떳다, then 마감탄 떳다. */
+/** The owed readbacks, first come first: in a mission 기러기 says 사격지휘통보, then 하나발 떴다, then 마감탄 떴다. */
 export const owedOf = (r: Readbacks | null): Owed[] => (r ? (['mto', 'shot', 'rounds_complete'] as const).filter((k) => r[k]) : []);
 
 /** The 사격지휘통보 readback as put in the box: the 신관 tapped, the 발수 and 표적번호 typed, 지명사 ticked. */

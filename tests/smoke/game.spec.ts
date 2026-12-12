@@ -136,7 +136,7 @@ test('스모크: 훈련 모드 한 판 완주', async ({ page }) => {
     await expect(direction).toHaveValue('100'); // the aim's 100.4 mils
     await composer.getByRole('combobox', { name: '다음' }).selectOption('ffe');
     expect(await transmit()).toMatch(/효력사, 이상\.$/);
-    await expect(log).toContainText('마감탄 떳다', { timeout: 30_000 });
+    await expect(log).toContainText('마감탄 떴다', { timeout: 30_000 });
     await expect(composer).toContainText('효과를 관측하십시오.', { timeout: 30_000 });
 
     // 효과 by the training display of the real casualties (PRD 6장: 60% 파괴, 30% 무력화), then 임무끝.
