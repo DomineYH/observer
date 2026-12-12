@@ -178,6 +178,7 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
   if (!shown || shown.w <= 0) return { kind: 'box', rect: canvas };
 
   const targetEye = eyeAt(inputs.terrain, world);
+  const subject = target.at === 'target' ? '표적은' : '탄착은';
   const pr = project(shown.geom, targetEye);
   const bufH = Math.round((shown.w * 9) / 16);
   if (pr && pr.sx >= 0 && pr.sx <= shown.w && pr.sy >= 0 && pr.sy <= bufH) {
@@ -205,7 +206,7 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
       dir,
       canvasRect: canvas,
       rect,
-      label: dir === 'up' ? '▲ 위로 시선 올리기' : '▼ 아래로 시선 내리기',
+      label: dir === 'up' ? `▲ ${subject} 위` : `▼ ${subject} 아래`,
     };
   }
 
@@ -219,6 +220,6 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
     dir,
     canvasRect: canvas,
     rect,
-    label: dir === 'left' ? '◀ 왼쪽으로 시선 돌리기' : '오른쪽으로 시선 돌리기 ▶',
+    label: dir === 'left' ? `◀ ${subject} 왼쪽` : `${subject} 오른쪽 ▶`,
   };
 }

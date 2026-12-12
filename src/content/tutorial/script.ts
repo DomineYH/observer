@@ -121,7 +121,7 @@ export const TUTORIAL_STEPS: readonly TutorialStepDef[] = [
 
 /** 보조 문구: waiting, the situation of the moment, and a 판 ended too soon. */
 export const TUTORIAL_HINTS = {
-  outOfView: '화살표 방향으로 시선을 돌려 적 보병을 찾으세요.',
+  outOfView: '화면을 화살표 반대쪽으로 드래그하거나 1밀 조준으로 시선을 화살표 쪽으로 돌려 적 보병을 찾으세요.',
   noReturn: '반사가 없습니다. 표적이나 주변 지면을 조준해 다시 누르세요.',
   radioCheck: '기러기 통신 점검을 기다리는 중입니다…',
   reportDue: '계획 관측소와 떨어져 위치 보고가 열렸습니다. 먼저 송신하거나 건너뛰세요.',

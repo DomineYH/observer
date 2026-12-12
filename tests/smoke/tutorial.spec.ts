@@ -316,7 +316,7 @@ test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 �
   for (let i = 0; i < 12 && !(await label.allTextContents()).join('').includes('▶'); i++) await drag(centre, box.width * 0.3);
   await expect(label).toHaveText('표적은 오른쪽 ▶');
   await expect(bar).toContainText('화면을 화살표 반대쪽으로 드래그하거나 1밀 조준으로');
-  await expect(overlay.locator('rect')).toHaveCount(1); // the view's dashed border only: no pill
+  await expect(overlay.locator('g rect')).toHaveCount(1); // the view's dashed border only: no pill
   await expect(overlay.locator('[tabindex], [role="button"]')).toHaveCount(0);
 
   // A drag that starts on the arrow reaches the view.
