@@ -189,11 +189,11 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     // Observer looking north (h=0): east target -> turn right; west target -> turn left.
     const right = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 600, y: 320, seen: true } }));
     expect(right).toMatchObject({ kind: 'arrow', dir: 'right', canvasRect: VIEW_RECT });
-    if (right.kind === 'arrow') expect(right.label).toContain('오른쪽');
+    if (right.kind === 'arrow') expect(right.label).toBe('표적은 오른쪽 ▶');
 
     const left = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 40, y: 320, seen: true } }));
     expect(left).toMatchObject({ kind: 'arrow', dir: 'left', canvasRect: VIEW_RECT });
-    if (left.kind === 'arrow') expect(left.label).toContain('왼쪽');
+    if (left.kind === 'arrow') expect(left.label).toBe('◀ 표적은 왼쪽');
 
     // Behind camera (south-east at bearing 2400 -> turn right; south-west at bearing 4000 -> turn left).
     const behindRight = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 0), targetWorld: { x: 520, y: 120, seen: true } }));
@@ -208,6 +208,11 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     // Wrap-around the other way: h=200 looking slightly east of north, target north-west (bearing 5600, -1000 mils) -> turn left.
     const wrapLeft = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: viewAt(op, 200), targetWorld: { x: 120, y: 520, seen: true } }));
     expect(wrapLeft).toMatchObject({ kind: 'arrow', dir: 'left' });
+  });
+
+  test('view-point 탄착 화살표는 표적이 아니라 탄착의 위치를 말한다', () => {
+    const impact = resolveHighlight({ kind: 'view-point', at: 'last-impact' }, makeInputs({ viewShown: viewAt({ x: 320, y: 320 }, 0), lastImpactWorld: { x: 600, y: 320 } }));
+    expect(impact).toMatchObject({ kind: 'arrow', label: '탄착은 오른쪽 ▶' });
   });
 
   test('view-point 경계 잠금: 첫 프레임 전·빈 좌표·시야각 경계선 처리', () => {
@@ -260,11 +265,11 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
     const shownAtHor = (hor: number): ViewShown => ({ w: 480, geom: { ...exactShown.geom, hor } });
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(0), targetWorld: straightAhead })).kind).toBe('circle');
     const above = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(-1), targetWorld: straightAhead }));
-    expect(above).toMatchObject({ kind: 'arrow', dir: 'up', label: '▲ 위로 시선 올리기' });
+    expect(above).toMatchObject({ kind: 'arrow', dir: 'up', label: '▲ 표적은 위' });
     if (above.kind === 'arrow') expect(above.rect.y).toBe(VIEW_RECT.y + 12);
     expect(resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(270), targetWorld: straightAhead })).kind).toBe('circle');
     const below = resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(271), targetWorld: straightAhead }));
-    expect(below).toMatchObject({ kind: 'arrow', dir: 'down', label: '▼ 아래로 시선 내리기' });
+    expect(below).toMatchObject({ kind: 'arrow', dir: 'down', label: '▼ 표적은 아래' });
     if (below.kind === 'arrow') expect(below.rect.y).toBe(VIEW_RECT.y + VIEW_RECT.h - 32 - 12);
 
     // When both azimuth and pitch are out of frame, horizontal turn still leads.

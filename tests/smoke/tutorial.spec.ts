@@ -278,6 +278,57 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   expect(await page.evaluate(() => (window as unknown as Record<string, boolean>).__tutorialNoReload)).toBe(true);
 });
 
+test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 드래그·1밀 조준이 그대로 듣는다', async ({ page }) => {
+  await page.goto('/?tutorial=1');
+  const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
+  const overlay = page.locator('svg[data-tutorial-overlay="true"]');
+  const view = page.getByRole('img', { name: '관측 화면' });
+  const op = await circleCenter(overlay.locator('circle.tutorial-ring'));
+  await page.mouse.click(op.x, op.y);
+  await expect(bar).toContainText('튜토리얼 2/10');
+  const start = await rectCenter(overlay.locator('rect.tutorial-ring'));
+  await page.mouse.click(start.x, start.y);
+  await expect(bar).toContainText('튜토리얼 3/10');
+  await expect.poll(async () => {
+    const [vb, bb] = await Promise.all([view.boundingBox(), bar.boundingBox()]);
+    return vb && bb ? vb.y - (bb.y + bb.height) : -999;
+  }, { timeout: 5_000 }).toBeGreaterThanOrEqual(-1);
+
+  const drag = async (from: { x: number; y: number }, dx: number) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y, { steps: 4 });
+    await page.mouse.up();
+    await nextFrames(page);
+  };
+  const azimuth = async () => {
+    const before = await ticks(page);
+    await page.getByRole('button', { name: '레이저 R' }).click();
+    await expect.poll(() => ticks(page)).toBeGreaterThan(before + 1);
+    const line = await page.getByRole('group', { name: '레이저 측정' }).locator('p').first().textContent();
+    return Number(/방위각 (\d+)/.exec(line!)![1]);
+  };
+
+  // A drag to the right turns the view left, so the platoon ends up off the right edge.
+  const box = (await view.boundingBox())!;
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const label = overlay.locator('text');
+  for (let i = 0; i < 12 && !(await label.allTextContents()).join('').includes('▶'); i++) await drag(centre, box.width * 0.3);
+  await expect(label).toHaveText('표적은 오른쪽 ▶');
+  await expect(bar).toContainText('화면을 화살표 반대쪽으로 드래그하거나 1밀 조준으로');
+  await expect(overlay.locator('rect')).toHaveCount(1); // the view's dashed border only: no pill
+  await expect(overlay.locator('[tabindex], [role="button"]')).toHaveCount(0);
+
+  // A drag that starts on the arrow reaches the view.
+  const before = await azimuth();
+  const at = (await label.boundingBox())!;
+  await drag({ x: at.x + at.width / 2, y: at.y + at.height / 2 }, -100);
+  const dragged = await azimuth();
+  expect(dragged).not.toBe(before);
+  await page.getByRole('button', { name: '오른쪽 1밀' }).click();
+  expect(await azimuth()).toBe((dragged + 1) % 6400);
+});
+
 test('스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지도 강조·비가림', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?tutorial=1');
