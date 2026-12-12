@@ -30,7 +30,7 @@ interface Props {
 }
 
 export function EffectForm({ state, mission, prefill, names, mode, send, held, walking, spoken = null }: Props) {
-  const [effect, setEffect] = useState<Effect>('neutralized');
+  const [effect, setEffect] = useState<Effect | null>(null);
   const [action, setAction] = useState<Action>('eom');
   const [rounds, setRounds] = useState(2);
   const [lastSpoken, setLastSpoken] = useState<Fill | null>(null);
@@ -43,11 +43,12 @@ export function EffectForm({ state, mission, prefill, names, mode, send, held, w
   }
   const name = reportName(state);
   const blocked = held || (walking && action === 'repeat');
-  const draft = action === 'eom' ? eomDraft(effect, name) : repeatDraft(effect, rounds, name);
-  const sendRef = useSpokenSend(spoken?.form === 'eom' || spoken?.form === 'repeat' ? spoken : null, () => action !== 'corr' && !blocked && send(draft.input));
+  const draft = effect && action !== 'corr' ? (action === 'eom' ? eomDraft(effect, name) : repeatDraft(effect, rounds, name)) : null;
+  const sendRef = useSpokenSend(spoken?.form === 'eom' || spoken?.form === 'repeat' ? spoken : null, () => draft && !blocked && send(draft.input));
   return (
     <>
-      <select aria-label="효과" value={effect} onChange={(e) => setEffect(e.target.value as Effect)}>
+      <select aria-label="효과" value={effect ?? ''} onChange={(e) => setEffect(e.target.value as Effect)}>
+        <option value="" disabled>효과 선택</option>
         {EFFECTS.map((k) => (
           <option key={k} value={k}>
             {W.effect[k].text}
@@ -73,7 +74,7 @@ export function EffectForm({ state, mission, prefill, names, mode, send, held, w
           </select>
         </label>
       )}
-      {action === 'corr' ? (
+      {action === 'corr' && effect ? (
         // B1: a mission that never sent 방향 (바로 효력사) gets the 방향 field here.
         <CorrectionForm sent={mission.direction} help={null} prefill={prefill} effect={effect} dangerClose={mission.dangerClose} names={names} mode={mode} send={send} held={held || walking} spoken={spoken} />
       ) : (

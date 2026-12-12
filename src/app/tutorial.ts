@@ -151,8 +151,7 @@ const RULES: Record<StepId, StepRule> = {
         return { target: NONE, note: HINTS.waitFdc };
       }
       if (s.radio.stage === 'off') return { target: NONE, note: HINTS.radioCheck };
-      if (s.radio.stage === 'effect' && clearing(s)) return { note: HINTS.paused };
-      return clearing(s) ? {} : { note: HINTS.alive };
+      return clearing(s) ? { instruction: HINTS.sendEom, note: HINTS.paused } : { note: HINTS.alive };
     },
   },
   'review-debrief': { done: ({ s, ui }) => s.phase === 'ended' && cleared(s) && ui.debriefOpen },

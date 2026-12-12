@@ -118,10 +118,11 @@ const AT: At[] = [
     values: ['<option value="repeat" selected="">재효력사</option>', '<option value="ineffective" selected="">효과 미흡</option>', '<option value="3" selected="">3</option>'],
   },
   {
-    // 바로 효력사 sent no 방향: 수정 후 효력사 carries it. The 효과 is the one chosen in the form (무력화, its first).
+    // 바로 효력사 sent no 방향: 수정 후 효력사 carries it, along with the spoken 효과.
     name: '수정 후 효력사',
     sim: observing,
     hand: () => corrDraft({ direction: '0800', ...ZERO, lateral: '60', next: 'ffe' }, { direction: null }, 'neutralized')!,
+    say: '표적 무력화, 방향 공팔공공, 좌로 여섯십, 효력사, 이상.',
     values: ['<option value="corr" selected="">수정 후 효력사</option>', '<option value="neutralized" selected="">무력화</option>', 'size="4" value="0800"/> 밀', 'aria-label="좌우 거리" inputMode="numeric" size="4" value="60"'],
   },
   {
@@ -228,6 +229,26 @@ test('F-18: 말로 넣은 입력은 입력기가 만든 입력과 같다', async
   }
   // 범위선의 말로 넣는 입력 열 가지 가운데 복창을 뺀 아홉: these eight here and 준비 쏴 below.
   expect([...kinds, 'fire'].sort()).toEqual(['call', 'corr', 'desc', 'eom', 'fire', 'loc', 'pos', 'repeat', 'shift']);
+});
+
+test('F-07: 효과 보고는 효과를 고르기 전까지 송신할 수 없다', () => {
+  const sim = observing();
+  for (const mode of ['training', 'standard', 'combat'] as const) {
+    const form = composer(sim, null, mode);
+    expect(form).toContain('<option value="" disabled="" selected="">효과 선택</option>');
+    expect(form).toContain('<option value="eom" selected="">임무끝</option>');
+    expect(sendable(form)).toEqual([false]);
+  }
+  expect(sendOf(sim, null)).toEqual([]);
+});
+
+test('F-18: 효과를 말하지 않으면 임무끝·재효력사·수정 후 효력사를 송신할 수 없다', async () => {
+  const sim = observing();
+  for (const heard of ['임무끝', '재효력사, 동제원, 포대 둘발', '방향 공팔공공, 좌로 오십, 효력사']) {
+    const r = await talkTo(sim, [heard]);
+    expect(r.sent, heard).toEqual([]);
+    expect(sendOf(sim, r.fills[0] ?? null), heard).toEqual([]);
+  }
 });
 
 test('F-18: 말로 넣은 입력 — 대기에서 전이는 전이사격 양식을, 호출 문장은 호출 양식을 채우고 다시 말하면 앞의 값이 남지 않는다', async () => {
