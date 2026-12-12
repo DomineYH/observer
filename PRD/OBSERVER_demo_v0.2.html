@@ -759,8 +759,8 @@ function fireNow(){
   if(m.phase==='adj'){
     m.onImpact=(ix,iy)=>afterAdjImpact(m,ix,iy);
     const t=fireRound(m,m.aim.x,m.aim.y,'순발',null);
-    fdc('하나발 떳다, 이상.');R.impactAt=t;setState('FLIGHT');
-    at(1.2,()=>fo('하나발 떳다, 잠깐대기.'));
+    fdc('하나발 떴다, 이상.');R.impactAt=t;setState('FLIGHT');
+    at(1.2,()=>fo('하나발 떴다, 잠깐대기.'));
   }else{
     if(m.ffeT==null)m.ffeT=simT;
     m.onImpact=null;let lastFire=0,lastImp=0;
@@ -769,8 +769,8 @@ function fireNow(){
       at(dt,()=>{const ti=fireRound(m,m.aim.x,m.aim.y,m.fuze,SHEAF[g]);if(ti>lastImp)lastImp=ti});
     }
     R.impactAt=simT+tofOf(Math.hypot(m.aim.x-BATT.x,m.aim.y-BATT.y));
-    fdc('하나발 떳다, 이상.');at(1.2,()=>fo('하나발 떳다, 잠깐대기.'));
-    at(lastFire+2.3,()=>{fdc('마감탄 떳다, 이상.');at(1.2,()=>fo('마감탄 떳다, 잠깐대기.'));
+    fdc('하나발 떴다, 이상.');at(1.2,()=>fo('하나발 떴다, 잠깐대기.'));
+    at(lastFire+2.3,()=>{fdc('마감탄 떴다, 이상.');at(1.2,()=>fo('마감탄 떴다, 잠깐대기.'));
       const wait=Math.max(2,lastImp-simT+2.5);at(wait,()=>afterFFE(m))});
     setState('FLIGHT');
   }
