@@ -34,6 +34,7 @@ Harness, model and effort come from `.routing/models.json`, which holds the repo
 | claude | `--model MODEL --effort EFFORT` |
 | codex | `-m MODEL -c model_reasoning_effort="EFFORT"` |
 | agy | `--model MODEL --effort EFFORT` |
+| opencode | `--auto` only: the TUI has no model flag. After start, choose the model and variant in the TUI (`/model`); `opencode run -m provider/model#variant` shows the id form. |
 
 
 - Implementation: send the work order itself as the instructions, and include: "Write the code yourself, no subagents or PR, commit and then report." If the implementation worker requests external facts or additional work in its report, decide what is needed and assign it to the appropriate worker.
