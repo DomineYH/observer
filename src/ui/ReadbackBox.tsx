@@ -10,7 +10,7 @@ import { useSpokenSend } from './talk';
 
 const W = RADIO_GRAMMAR.tables;
 const AB = RADIO_GRAMMAR.phonetic.words.A + RADIO_GRAMMAR.phonetic.words.B;
-const ASKED = { mto: '사격지휘통보', shot: '하나발 떳다', rounds_complete: '마감탄 떳다' } as const;
+const ASKED = { mto: '사격지휘통보', shot: '하나발 떴다', rounds_complete: '마감탄 떴다' } as const;
 const WRONG = { outline: '2px solid #e53935' } as const;
 const NAMES = { callsign: '', gridLetters: '' }; // the readbacks' sentences name no callsign or grid
 

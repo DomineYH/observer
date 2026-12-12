@@ -6,7 +6,7 @@ import { secTicks, type Ctx } from './procedure';
 import { schedule } from './queue';
 import type { SimState } from './types';
 
-/** A fire whose 사격준비 끝 is out: 준비 쏴 awaited or the round about to go, or a 효력사 before 마감탄 떳다. */
+/** A fire whose 사격준비 끝 is out: 준비 쏴 awaited or the round about to go, or a 효력사 before 마감탄 떴다. */
 const firing = (s: SimState) => s.radio.stage === 'ready' || s.queue.some((q) => q.act === 'shot' || q.act === 'rounds_complete');
 
 /** Before the tick's due acts: the 진지 변환 is over, and the stay counts again from the next first round. */

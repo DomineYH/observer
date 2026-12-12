@@ -1,4 +1,4 @@
-// 실전의 복창 (ADR 0018, #121): the player reads back 기러기's 사격지휘통보, 하나발 떳다 and 마감탄 떳다; the simulation
+// 실전의 복창 (ADR 0018, #121): the player reads back 기러기's 사격지휘통보, 하나발 떴다 and 마감탄 떴다; the simulation
 // judges it. No draw, no score, no deadline: a wrong 사격지휘통보 readback brings 기러기's 정정 after a fixed delay.
 import { secTicks, type Ctx } from './procedure';
 import { schedule } from './queue';

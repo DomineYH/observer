@@ -137,8 +137,8 @@ export const RADIO_GRAMMAR = {
       'example',
     ),
     fire: p(false, [['준비 쏴']], 'example'),
-    shot: p(false, [['하나발 떳다']], 'example'),
-    rounds_complete: p(false, [['마감탄 떳다']], 'example'),
+    shot: p(false, [['하나발 떴다']], 'example'),
+    rounds_complete: p(false, [['마감탄 떴다']], 'example'),
     correction: p(
       false,
       [
