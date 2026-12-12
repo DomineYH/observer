@@ -116,6 +116,11 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     }
   });
 
+  test('화살표가 떠 있으면 화면은 반대쪽으로 드래그하고 1밀 조준은 화살표 쪽을 쓰라고 알린다', () => {
+    const html = renderToStaticMarkup(<TutorialBar view={makeView({ section: 2 })} outOfView onRestart={() => {}} onExit={() => {}} />);
+    expect(html).toContain('화면을 화살표 반대쪽으로 드래그하거나 1밀 조준으로 시선을 화살표 쪽으로 돌려 적 보병을 찾으세요.');
+  });
+
   test('보완 규칙 4: 사후강평이 열리면(hideStrip=true) 상단 교관 띠를 완전히 숨긴다', () => {
     const hidden = renderToStaticMarkup(<TutorialBar view={makeView({ stepIndex: 9, section: 4, status: 'complete', hideStrip: true })} onRestart={() => {}} onExit={() => {}} />);
     expect(hidden).toBe('');
@@ -142,7 +147,7 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
       dir: 'left',
       canvasRect: { x: 20, y: 60, w: 800, h: 450 },
       rect: { x: 32, y: 269, w: 148, h: 32 },
-      label: '◀ 왼쪽으로 시선 돌리기',
+      label: '◀ 표적은 왼쪽',
     };
     const circle: HighlightGeometry = { kind: 'circle', cx: 420, cy: 285, r: 26, label: '적 보병' };
     expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, arrow)).toBe(true);
@@ -242,8 +247,8 @@ describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
       { kind: 'box', rect: { x: 100, y: 310, w: 96, h: 40 }, tabOnly: true },
       { kind: 'box', rect: { x: 240, y: 780, w: 84, h: 30 }, label: '전체 지도' },
       { kind: 'circle', cx: 420, cy: 620, r: 24, label: '계획 관측소' },
-      { kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 왼쪽으로 시선 돌리기' },
-      { kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '오른쪽으로 시선 돌리기 ▶' },
+      { kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 표적은 왼쪽' },
+      { kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '표적은 오른쪽 ▶' },
     ];
     for (const hl of cases) {
       const html = svgOf(hl);
@@ -267,12 +272,18 @@ describe('TutorialOverlaySvg 비차단 청록 SVG 강조', () => {
     expect(circleHtml).toContain('cy="620"');
     expect(circleHtml).toContain('계획 관측소');
 
-    const leftArrow = svgOf({ kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 왼쪽으로 시선 돌리기' });
-    expect(leftArrow).toContain('◀ 왼쪽으로 시선 돌리기');
+    const leftArrow = svgOf({ kind: 'arrow', dir: 'left', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 32, y: 269, w: 148, h: 32 }, label: '◀ 표적은 왼쪽' });
+    expect(leftArrow).toContain('◀ 표적은 왼쪽');
     expect(leftArrow).toContain('stroke-dasharray');
 
-    const rightArrow = svgOf({ kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '오른쪽으로 시선 돌리기 ▶' });
-    expect(rightArrow).toContain('오른쪽으로 시선 돌리기 ▶');
+    const rightArrow = svgOf({ kind: 'arrow', dir: 'right', canvasRect: { x: 20, y: 60, w: 800, h: 450 }, rect: { x: 660, y: 269, w: 148, h: 32 }, label: '표적은 오른쪽 ▶' });
+    expect(rightArrow).toContain('표적은 오른쪽 ▶');
+
+    // 화살표는 표식이다: 시야 점선 테두리 말고는 상자(단추 모양)가 없고, 초점도 받지 않는다.
+    for (const html of [leftArrow, rightArrow]) {
+      expect(html.match(/<rect/g)).toHaveLength(1);
+      expect(html).not.toMatch(/\srx=|tabindex|role="button"/i);
+    }
   });
 });
 

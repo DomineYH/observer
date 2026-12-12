@@ -204,12 +204,14 @@ export function TutorialOverlaySvg({ highlight, viewport }: { highlight: Highlig
               strokeDasharray="8 6"
             />
             <g transform={`translate(${highlight.rect.x}, ${highlight.rect.y})`}>
-              <rect x={0} y={0} width={highlight.rect.w} height={highlight.rect.h} rx={16} fill={LABEL_BG} stroke={CYAN} strokeWidth={2} />
               <text
                 x={highlight.rect.w / 2}
                 y={highlight.rect.h / 2 + 4}
                 textAnchor="middle"
                 fill={CYAN}
+                stroke={LABEL_BG}
+                strokeWidth={4}
+                paintOrder="stroke"
                 fontSize={12}
                 fontWeight="bold"
                 fontFamily="ui-monospace, monospace"
