@@ -167,8 +167,8 @@ test('F-18: 말한 문장 — 들을 낱말은 그 양식의 문장에 나오는
   expect(words({ form: 'fire' })).toEqual([...HEADER, '준비', '쏴']);
   expect(words({ form: 'loc' })).toEqual([...HEADER, '좌표', '찰리', '호텔', ...DIGITS, '극좌표', '방위각', '거리']);
   expect(words({ form: 'pos' })).toEqual([...HEADER, '관측소', '이동', '끝', '현', '위치', '좌표', '찰리', '호텔', ...DIGITS]);
-  expect(words({ form: 'readback', asked: 'shot' })).toEqual([...HEADER, '하나발', '떳다']);
-  expect(words({ form: 'readback', asked: 'rounds_complete' })).toEqual([...HEADER, '마감탄', '떳다']);
+  expect(words({ form: 'readback', asked: 'shot' })).toEqual([...HEADER, '하나발', '떴다']);
+  expect(words({ form: 'readback', asked: 'rounds_complete' })).toEqual([...HEADER, '마감탄', '떴다']);
   expect(words({ form: 'readback', asked: 'mto' })).toEqual([...HEADER, '사격지휘통보', '포대', '순발신관', '접근신관', ...DIGITS, '발', '지명사', '표적번호', '알파', '브라보']);
   // Forms open together are heard together, each word once; another 방안 문자 brings its own 음성 문자.
   expect(listenWords([{ form: 'call' }, { form: 'pos' }], { callsign: '갈매기', gridLetters: 'OX' })).toEqual(
@@ -205,8 +205,8 @@ test('F-18: 말한 문장 — 자릿수가 틀리거나 꼭 들려야 하는 것
   none('준비', { form: 'fire' });
   none('쏴', { form: 'fire' });
   none('하나발', { form: 'readback', asked: 'shot' });
-  none('마감탄 떳다', { form: 'readback', asked: 'shot' });
-  none('하나발 떳다', { form: 'readback', asked: 'rounds_complete' });
+  none('마감탄 떴다', { form: 'readback', asked: 'shot' });
+  none('하나발 떴다', { form: 'readback', asked: 'rounds_complete' });
   // 위치 보고: its own words and the eight digits.
   none('좌표 찰리호텔 넷여섯오칠 삼하나하나오', POS);
   none('관측소 이동 끝, 현 위치', POS);

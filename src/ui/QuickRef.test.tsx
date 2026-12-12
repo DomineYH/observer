@@ -75,8 +75,8 @@ test('교신 빠른 참조: 6단계 사격 임무 예문, 포병 숫자표(0-9),
     '기러기, 여기는 갈매기, 관측소 이동 끝, 현 위치 좌표 찰리호텔 넷하나둘공 삼둘팔공, 이상.',
   );
   expect(term.combat_readback!.summary).toContain('사격지휘통보');
-  expect(term.combat_readback!.summary).toContain('하나발 떳다');
-  expect(term.combat_readback!.summary).toContain('마감탄 떳다');
+  expect(term.combat_readback!.summary).toContain('하나발 떴다');
+  expect(term.combat_readback!.summary).toContain('마감탄 떴다');
 
   // Switching gridLetters updates active phonetic letters and all grid examples without stale CH text.
   const ab = quickRefContent('AB');

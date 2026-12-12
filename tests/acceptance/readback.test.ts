@@ -31,7 +31,7 @@ function untilStage(sim: Sim, stage: string, limit = 4000): RadioEvent[] {
   return out;
 }
 
-test('실전: 복창 — 사격지휘통보·하나발 떳다·마감탄 떳다를 복창해야 그 임무의 다음 송신이 받아들여진다', () => {
+test('실전: 복창 — 사격지휘통보·하나발 떴다·마감탄 떴다를 복창해야 그 임무의 다음 송신이 받아들여진다', () => {
   const sim = game('combat');
   const twin = game('standard');
   for (const s of [sim, twin]) {

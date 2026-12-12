@@ -81,23 +81,23 @@ test('실전: 말로 하는 복창 — 말한 문장이 복창 상자의 네 칸
   expect(points(sim)).toBe(before + 1); // 보낸 것만 복창이다
 });
 
-test('실전: 말로 하는 복창 — 하나발 떳다와 마감탄 떳다는 맞으면 바로 나가고 못 알아들은 글에서는 입력도 노출도 없다', async () => {
+test('실전: 말로 하는 복창 — 하나발 떴다와 마감탄 떴다는 맞으면 바로 나가고 못 알아들은 글에서는 입력도 노출도 없다', async () => {
   const sim = owing();
   expect(send(sim, readbackInput('mto', entryOf((await say(sim, [sentence(mto(sim))])).fills[0]))!).ok).toBe(true);
   untilImpact(sim);
   radioEvents(sim, 30);
-  // 하나발 떳다 is owed at 수정: what is said goes to the box, not to the 수정 form.
+  // 하나발 떴다 is owed at 수정: what is said goes to the box, not to the 수정 form.
   expect([sim.state.radio.stage, forms(sim)]).toEqual(['adjust', [{ form: 'readback', asked: 'shot' }]]);
   const before = points(sim);
   // Not understood: a 수정 said now, half the words, another readback's words. Nothing is sent, so nothing is scored.
-  for (const heard of ['우로 여섯십, 줄이기 둘백', '하나발', '마감탄 떳다', '']) {
+  for (const heard of ['우로 여섯십, 줄이기 둘백', '하나발', '마감탄 떴다', '']) {
     const missed = await say(sim, heard ? [heard] : []);
     expect([missed.fills, missed.sent], heard).toEqual([[], []]);
     expect(missed.line, heard).toBe(heard ? `알아듣지 못했습니다 · 들린 글: ${heard}` : '알아듣지 못했습니다');
   }
   expect(points(sim)).toBe(before);
   // Said: sent at once, the input the box's button sends.
-  const shot = await say(sim, ['하나발 떳다, 잠깐대기']);
+  const shot = await say(sim, ['하나발 떴다, 잠깐대기']);
   expect([shot.fills, shot.sent]).toEqual([[], [readbackInput('shot', entryOf(undefined))]]);
   expect(send(sim, shot.sent[0]!).ok).toBe(true);
   expect(points(sim)).toBe(before + 1);
@@ -107,7 +107,7 @@ test('실전: 말로 하는 복창 — 하나발 떳다와 마감탄 떳다는 �
   for (let k = 0; k < 4000 && !mission(sim).readback?.rounds_complete; k++) sim.step([]);
   expect(send(sim, { a: 'readback', v: ['shot'] }).ok).toBe(true);
   expect(forms(sim)).toEqual([{ form: 'readback', asked: 'rounds_complete' }]);
-  const done = await say(sim, ['마감탄 떳다']);
+  const done = await say(sim, ['마감탄 떴다']);
   expect(done.sent).toEqual([{ a: 'readback', v: ['rounds_complete'] }]);
   expect(send(sim, done.sent[0]!).ok).toBe(true);
 });

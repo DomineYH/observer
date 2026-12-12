@@ -353,7 +353,7 @@ test('F-07: F 키', async ({ page, context }) => {
   expect(await other.evaluate(() => document.activeElement === document.body)).toBe(true);
   await other.keyboard.press('f');
 
-  const after = ['갈매기 준비 쏴.', '기러기 하나발 떳다, 이상.', '갈매기 하나발 떳다, 잠깐대기.'];
+  const after = ['갈매기 준비 쏴.', '기러기 하나발 떴다, 이상.', '갈매기 하나발 떴다, 잠깐대기.'];
   for (const run of [button, key]) await expect(run.log).toContainText(after.at(-1)!.replace(/^\S+ /, ''), { timeout: 15_000 });
   const lines = await Promise.all([button, key].map((run) => linesFrom(run.log, '포대 사격준비 끝.')));
   expect(lines[0]).toEqual(lines[1]);
@@ -422,7 +422,7 @@ test('스모크: 통신 점검 뒤 사격요구 세 송신에 사격준비 끝�
   const { log, composer, preview, send } = await toReady(page, 'ready');
 
   // 준비되는 대로: the adjusting round goes by itself. Once it lands the correction form opens (standard mode: 방향 empty).
-  await expect(log).toContainText('하나발 떳다', { timeout: 10_000 });
+  await expect(log).toContainText('하나발 떴다', { timeout: 10_000 });
   const direction = composer.getByRole('textbox', { name: '방향' });
   await expect(direction).toBeVisible({ timeout: 40_000 });
   await expect(direction).toHaveValue('');
@@ -439,8 +439,8 @@ test('스모크: 통신 점검 뒤 사격요구 세 송신에 사격준비 끝�
   await expect(log).toContainText('방향 공팔공공, 우로 오십, 잠깐대기.', { timeout: 10_000 }); // 기러기's readback, 2.5–4 s
 });
 
-test('스모크: 수정에 효력사를 붙여 효력사를 걸면 마감탄 떳다가 오고, 재효력사를 보내면 기러기가 복창한다', async ({ page }) => {
-  // 사격준비 끝 24–38 s, the adjusting round about 20 s, 신관 사격준비 끝 14–22 s after the correction, 마감탄 떳다 ~25 s later.
+test('스모크: 수정에 효력사를 붙여 효력사를 걸면 마감탄 떴다가 오고, 재효력사를 보내면 기러기가 복창한다', async ({ page }) => {
+  // 사격준비 끝 24–38 s, the adjusting round about 20 s, 신관 사격준비 끝 14–22 s after the correction, 마감탄 떴다 ~25 s later.
   test.setTimeout(180_000);
   const { log, composer, preview, send } = await toReady(page, 'ready');
   const direction = composer.getByRole('textbox', { name: '방향' });
@@ -451,8 +451,8 @@ test('스모크: 수정에 효력사를 붙여 효력사를 걸면 마감탄 떳
   await send.click();
   await expect(log).toContainText('방향 공팔공공, 동제원, 효력사, 잠깐대기.', { timeout: 10_000 });
   await expect(log).toContainText('순발신관 사격준비 끝.', { timeout: 30_000 });
-  await expect(log).toContainText('기러기 마감탄 떳다, 이상.', { timeout: 40_000 });
-  await expect(log).toContainText('갈매기 마감탄 떳다, 잠깐대기.', { timeout: 5_000 });
+  await expect(log).toContainText('기러기 마감탄 떴다, 이상.', { timeout: 40_000 });
+  await expect(log).toContainText('갈매기 마감탄 떴다, 잠깐대기.', { timeout: 5_000 });
   await expect(composer).toContainText('효과를 관측하십시오.', { timeout: 40_000 });
   await everyControlNamed(page); // 효과
 
@@ -487,7 +487,7 @@ test('스모크: 바로 효력사 뒤 수정 후 효력사에 방향을 함께 �
   await send.click();
   await expect(log).toContainText('방향 공팔공공, 우로 오십, 효력사, 이상.');
   await expect(log).toContainText('방향 공팔공공, 우로 오십, 효력사, 잠깐대기.', { timeout: 10_000 });
-  await expect(log.locator('li', { hasText: '마감탄 떳다, 잠깐대기.' })).toHaveCount(2, { timeout: 90_000 }); // fired again
+  await expect(log.locator('li', { hasText: '마감탄 떴다, 잠깐대기.' })).toHaveCount(2, { timeout: 90_000 }); // fired again
 
   // 임무끝: the preview is the line the log shows, and the composer is back to a new call.
   await expect(composer.getByRole('combobox', { name: '다음 조치' })).toHaveValue('eom', { timeout: 60_000 });

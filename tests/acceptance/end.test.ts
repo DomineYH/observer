@@ -164,7 +164,7 @@ describe('F-13: 종료', () => {
       untilLanded(sim);
       untilTaken(sim, corr(mils(from), 'right', 0, 'add', 0, 'ffe'));
       corrections++;
-      // Rounds in the air count as used: once 기러기 says 떳다, the record holds the whole 효력사.
+      // Rounds in the air count as used: once 기러기 says 떴다, the record holds the whole 효력사.
       untilSaid(sim, 'fdc', 'shot');
       const m = sim.state.missions.at(-1)!;
       expect(sim.record().roundsTotal - impacts()).toBe(6 * m.mto!.rounds);

@@ -142,7 +142,7 @@ test('실전: 복창과 노출 — 받아들여진 복창은 맞든 틀리든 1�
   const sim = game('combat');
   openRadio(sim);
   toReady(sim);
-  // 하나발 떳다: in a combat game it does not go out by itself, so it counts once, when the player reads it back.
+  // 하나발 떴다: in a combat game it does not go out by itself, so it counts once, when the player reads it back.
   untilSaid(sim, 'fdc', 'shot');
   let p = points(sim);
   radioEvents(sim, sec(5));

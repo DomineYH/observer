@@ -135,7 +135,7 @@ test('F-10: 소리를 끄면 폭음과 스퀠치가 없다', () => {
   toReady(sim);
   expect(played.some((p) => p.kind === 'squelch')).toBe(true);
   const before = played.length;
-  // Off before the round goes: its 떳다 and 탄착 lines are silent, and its 폭음 never comes.
+  // Off before the round goes: its 떴다 and 탄착 lines are silent, and its 폭음 never comes.
   sound.set({ effects: false });
   const { impact, said } = untilImpact(sim);
   run(sim, 500);
