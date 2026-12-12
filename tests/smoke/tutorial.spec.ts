@@ -279,6 +279,7 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
 });
 
 test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 드래그·1밀 조준이 그대로 듣는다', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto('/?tutorial=1');
   const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
   const overlay = page.locator('svg[data-tutorial-overlay="true"]');
@@ -301,12 +302,14 @@ test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 �
     await page.mouse.up();
     await nextFrames(page);
   };
+  // Every call lases a new aim: the changed line, not elapsed ticks, shows the press has landed.
+  const readout = page.getByRole('group', { name: '레이저 측정' }).locator('p');
+  const readLine = async () => (await readout.allTextContents()).join('');
   const azimuth = async () => {
-    const before = await ticks(page);
+    const stale = await readLine();
     await page.getByRole('button', { name: '레이저 R' }).click();
-    await expect.poll(() => ticks(page)).toBeGreaterThan(before + 1);
-    const line = await page.getByRole('group', { name: '레이저 측정' }).locator('p').first().textContent();
-    return Number(/방위각 (\d+)/.exec(line!)![1]);
+    await expect.poll(readLine).not.toBe(stale);
+    return Number(/방위각 (\d+)/.exec(await readLine())![1]);
   };
 
   // A drag to the right turns the view left, so the platoon ends up off the right edge.
@@ -325,8 +328,13 @@ test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 �
   await drag({ x: at.x + at.width / 2, y: at.y + at.height / 2 }, -100);
   const dragged = await azimuth();
   expect(dragged).not.toBe(before);
+
+  // That drag may have brought the platoon back into view: turn away past the start so the arrow is up for 1밀 조준.
+  await drag(centre, 200);
+  const away = await azimuth();
+  await expect(label).toHaveText('표적은 오른쪽 ▶');
   await page.getByRole('button', { name: '오른쪽 1밀' }).click();
-  expect(await azimuth()).toBe((dragged + 1) % 6400);
+  expect(await azimuth()).toBe((away + 1) % 6400);
 });
 
 test('스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지도 강조·비가림', async ({ page }) => {
