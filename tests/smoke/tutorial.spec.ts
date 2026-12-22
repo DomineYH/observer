@@ -269,12 +269,18 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   await page.evaluate(() => {
     (window as unknown as Record<string, boolean>).__tutorialNoReload = true;
   });
+  const changes = page.locator('dialog.scorelog li');
+  await expect(changes).not.toHaveCount(0); // this game's 점수 내역 (#284)
   await debrief.getByRole('button', { name: '다시 하기', exact: true }).click();
   await expect(debrief).toHaveCount(0);
   await expect(bar).toBeVisible();
   await expect(bar).toContainText('튜토리얼 1/10');
   await expect(bar).toContainText('관측소 고르기');
   await expect(log.locator('li')).toHaveCount(0);
+  await expect(changes).toHaveCount(0); // none of it in the new game
+  await page.getByRole('button', { name: '점수 내역' }).click();
+  await expect(page.getByRole('dialog', { name: '점수 내역' })).toContainText('아직 점수 변동이 없습니다.');
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /^배속 ×/ })).toHaveAccessibleName('배속 ×1');
   expect(loads).toBe(0);
   expect(await page.evaluate(() => (window as unknown as Record<string, boolean>).__tutorialNoReload)).toBe(true);
