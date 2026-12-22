@@ -25,7 +25,7 @@ Host role, precedence, Herdr-pane launch and waiting rules are in the task-routi
   authorization (AUTH-4).
 
 ### Notes
-- Pane/worktree mechanics, waiting, consolidation and the closing report: `herdr_orchestrator.md`
+- Pane/worktree mechanics, harness startup/waiting, consolidation and the closing report: `docs/agents/herdr_orchestrator.md`
 - Routing, evidence packets, Jev calls and work orders: the jev-routing block below (managed by `init_routing.sh`)
 
 ## Agent skills
