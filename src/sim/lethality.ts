@@ -2,6 +2,7 @@
 import { exp } from './math';
 import { next, type Stream } from './rng';
 import type { Fuze } from './radio';
+import { addScore } from './score';
 import type { GunProfile, Member, Platoon, SimState } from './types';
 
 const REACH_M = 110; // members farther from the burst are not hit
@@ -66,10 +67,10 @@ export function judge(s: SimState, p: Platoon): void {
   const was = p.state;
   if (cas >= DESTROYED) {
     p.state = 'destroyed';
-    s.score += was === 'broken' ? POINTS.destroyed - POINTS.broken : POINTS.destroyed;
+    addScore(s, 'destroyed', was === 'broken' ? POINTS.destroyed - POINTS.broken : POINTS.destroyed);
   } else if (cas >= NEUTRALIZED && was !== 'broken') {
     p.state = 'broken';
-    s.score += POINTS.broken;
+    addScore(s, 'broken', POINTS.broken);
   } else return;
-  if (was !== 'broken' && p.type === 'inf' && p.assaultTick < 0) s.score += POINTS.early;
+  if (was !== 'broken' && p.type === 'inf' && p.assaultTick < 0) addScore(s, 'early', POINTS.early);
 }

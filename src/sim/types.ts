@@ -342,6 +342,32 @@ export interface Lase {
   range: { dist: number; vm: number; x: number; y: number; target: boolean } | null;
 }
 
+export type ScoreReason =
+  | 'found'
+  | 'sized'
+  | 'broken'
+  | 'destroyed'
+  | 'early'
+  | 'report_right'
+  | 'report_wrong'
+  | 'danger_missed'
+  | 'mortar_shell'
+  | 'apc_fire'
+  | 'friendly_loss_fire'
+  | 'friendly_loss_mortar'
+  | 'friendly_loss_ours'
+  | 'friendly_hit'
+  | 'overrun'
+  | 'observer_lost';
+
+/** 점수 변동 one: when, why, the signed points, and the men lost for an 아군 손실. */
+export interface ScoreChange {
+  tick: number;
+  reason: ScoreReason;
+  delta: number;
+  count?: number;
+}
+
 export interface SimState {
   /** Stays 0 through 작전 준비: the tick advances only once the operation has started. */
   tick: number;
@@ -388,6 +414,8 @@ export interface SimState {
   /** In training at some tick from 작전 개시 on: the 판 기록 is a training one (switching in 작전 준비 is free). */
   trainingUsed: boolean;
   score: number;
+  /** 점수 내역, oldest first: its deltas sum to `score`. Replaced on each change. */
+  scoreLog: ScoreChange[];
   /** 조준 last accepted: azimuth 0–63999 and elevation −2000–2000, in 0.1 mils. */
   aim: { az: number; el: number };
   bino: boolean;

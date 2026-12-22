@@ -33,6 +33,8 @@ interface Props {
   prepLeft?: number | null;
   onSpeed: (s: Speed) => void;
   onPause: () => void;
+  /** Opens the 점수 내역. */
+  onScoreClick?: () => void;
   /** The 머리띠 메뉴 items, in the spec's order. */
   children?: ReactNode;
 }
@@ -42,7 +44,7 @@ interface Props {
  * spreads the menu inline on a wide screen and makes it a sheet over the lower tabs on a narrow one. Pause and speed
  * are not inputs, and opening the menu does not pause. 실전 has no pause (#115 Q2).
  */
-export function HeadBand({ tick, score, rounds, mode, speed, paused, phase, prepLeft = null, onSpeed, onPause, children }: Props) {
+export function HeadBand({ tick, score, rounds, mode, speed, paused, phase, prepLeft = null, onSpeed, onPause, onScoreClick, children }: Props) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
@@ -77,9 +79,11 @@ export function HeadBand({ tick, score, rounds, mode, speed, paused, phase, prep
             </output>
           )}
         </span>
-        <span className="stat">
+        <span className="stat hb-score">
           <span className="hb-label">점수 </span>
           <output aria-live="off" aria-label="점수">{score}</output>
+          {/* laid over the score: no width of its own, and the score stays outside the button, a status of its own */}
+          <button type="button" className="hb-score-trigger" aria-label="점수 내역" aria-haspopup="dialog" onClick={onScoreClick} />
         </span>
         <span className="stat">
           <span className="hb-label">사용 탄 </span>

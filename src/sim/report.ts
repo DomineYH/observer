@@ -6,6 +6,7 @@ import { DESTROYED, NEUTRALIZED } from './lethality';
 import { atan2 } from './math';
 import type { Point } from './terrain';
 import type { Effect, TargetNameSlots } from './radio';
+import { addScore } from './score';
 import type { Mission, Platoon, SimState } from './types';
 
 const POINTS = { right: 30, wrong: -20 }; // 보고 일치 · 불일치
@@ -78,7 +79,7 @@ export function report(s: SimState, m: Mission, effect: Effect): TargetNameSlots
     m.truthPct = Math.round(cas * 100);
     const points = m.truth === effect ? POINTS.right : POINTS.wrong;
     m.score += points;
-    s.score += points;
+    addScore(s, m.truth === effect ? 'report_right' : 'report_wrong', points);
   }
   return nameOf(p);
 }

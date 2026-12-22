@@ -3,6 +3,7 @@
 import { atan2 } from './math';
 import type { Activity, Unit } from './radio';
 import { EYE_HEIGHT, heightAt, type TerrainData } from './terrain';
+import { addScore } from './score';
 import type { Cue, Platoon, SimState, Weather } from './types';
 import { signalAt } from './visibility';
 
@@ -75,7 +76,7 @@ export function applyId(s: SimState, t: TerrainData, w: Weather, v: readonly num
     I.tnum = ++s.targets;
     I.cue = cue;
     I.firstTick = s.tick;
-    s.score += SCORE.found;
+    addScore(s, 'found', SCORE.found);
   }
   return true;
 }
@@ -127,7 +128,7 @@ export function updateIntel(s: SimState, w: Weather): void {
     else if (I.stage === 2 && I.prog >= t2 * HALF_TICKS_PER_S) {
       I.stage = 3;
       I.size = sizeOf(p);
-      s.score += SCORE.sized;
+      addScore(s, 'sized', SCORE.sized);
     }
   });
 }

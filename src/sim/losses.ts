@@ -6,6 +6,7 @@ import type { Ctx } from './procedure';
 import { schedule } from './queue';
 import { gauss, next, type Stream } from './rng';
 import { heightAt, type Point } from './terrain';
+import { addScore } from './score';
 import type { FriendlyMan, Platoon, SimState } from './types';
 
 const DT = 0.05;
@@ -41,7 +42,7 @@ export function enemyFire(s: SimState, ai: Stream, p: Platoon, pos: number, d: n
       fall(q);
       k++;
     }
-  s.score += LOSS_POINTS * k;
+  addScore(s, 'friendly_loss_fire', LOSS_POINTS * k, k);
 }
 
 function fall(q: FriendlyMan): void {
@@ -72,7 +73,7 @@ function hitFriendlies(s: SimState, x: number, y: number, cause: 'mortar' | 'our
       k++;
     }
   }
-  s.score += LOSS_POINTS * k;
+  addScore(s, cause === 'mortar' ? 'friendly_loss_mortar' : 'friendly_loss_ours', LOSS_POINTS * k, k);
   return k;
 }
 
@@ -101,7 +102,7 @@ export function runLossAct(s: SimState, ctx: Ctx, act: 'shell' | 'shelling_note'
   const y = f.y + gauss(ctx.ai) * SPREAD.y;
   s.effects.push({ kind: 'burst', x, y, gz: heightAt(ctx.terrain, x, y), tick: s.tick, life: BURST_TICKS, pid: -1, small: true, vt: false, tiny: false, vis: false });
   s.shelledUntil[pos] = s.tick + SHELLED_TICKS;
-  s.score += SHELL_POINTS;
+  addScore(s, 'mortar_shell', SHELL_POINTS);
   hitFriendlies(s, x, y, 'mortar', ctx.ai);
 }
 
@@ -109,7 +110,7 @@ export function runLossAct(s: SimState, ctx: Ctx, act: 'shell' | 'shelling_note'
 export function friendlyRound(s: SimState, ctx: Ctx, x: number, y: number): void {
   ctx.friends.forEach((f, pos) => {
     if (!nearFriend(f, x, y)) return;
-    s.score += OURS.points;
+    addScore(s, 'friendly_hit', OURS.points);
     ctx.note({ what: 'friendly_hit', pos, k: hitFriendlies(s, x, y, 'ours', ctx.bal) });
   });
 }

@@ -2,6 +2,7 @@
 // declared, or 기러기 applies them for −30 — and only the first 표적위치 is judged (game rule). No draws.
 import type { Say } from './procedure';
 import type { CorrectionSlots } from './radio';
+import { addScore } from './score';
 import type { Point } from './terrain';
 import type { Mission, SimState } from './types';
 
@@ -24,7 +25,7 @@ export function markDanger(s: SimState, m: Mission, friends: readonly Point[]): 
  * 효력사 (the battery fires the adjusting round first). */
 export function announceDanger(s: SimState, m: Mission, say: Say): void {
   if (m.dangerMissed) {
-    s.score += MISSED;
+    addScore(s, 'danger_missed', MISSED);
     say({ speaker: 'fdc', ending: 'over', kind: 'danger_close_applied' });
   }
   if (m.dangerClose && m.phase === 'ffe') {

@@ -1,4 +1,5 @@
 // 상태 해시: every field of the state in a fixed order, floats as their bits. Never iterate object keys here.
+// Not hashed: `scoreLog`, which only itemises the hashed `score` (#284).
 import { Hasher } from './hash';
 import { STREAMS } from './rng';
 import { ACTS } from './queue';

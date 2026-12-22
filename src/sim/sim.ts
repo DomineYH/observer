@@ -58,6 +58,7 @@ export function createSim(init: SimInit): Sim {
     combat: init.mode === 'combat' ? { lasesUsed: 0 } : null,
     trainingUsed: false, // set by a training switch after 작전 개시, or 작전 개시 in training
     score: 0,
+    scoreLog: [],
     aim: { ...INITIAL_AIM },
     bino: false,
     lases: [],
