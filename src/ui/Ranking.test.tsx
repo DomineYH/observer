@@ -29,7 +29,6 @@ const STANDARD_BASE = {
   onPeriod: () => {},
   day: 20261106,
   remote: false,
-  loading: false,
   mode: 'standard',
   onMode: () => {},
   scenario: 'base',
@@ -157,7 +156,6 @@ test('랭킹: 랭킹 창 — 모드와 시나리오를 고르는 자리', async 
         onPeriod={() => {}}
         day={20261106}
         remote={false}
-        loading={false}
         board="total"
         rows={await archive.board(mode, scenario, 'total')}
         mine={[]}
@@ -312,26 +310,26 @@ test('랭킹: 일일·전체 기간 단추, 설명 줄, 예시 안내, 빈 보�
     <Ranking {...STANDARD_BASE} period="daily" day={20261106} remote={false} board="total" rows={[]} mine={[]} callsign="참새12" onBoard={() => {}} placements={PLACEMENTS} />,
   );
   expect(emptyMock).toContain('아직 기록이 없습니다');
-  expect(emptyMock).not.toContain('아직 기록이 없거나 서버에서 받아오지 못했습니다.');
+  expect(emptyMock).toContain('아직 내 기록이 없습니다');
   expect(emptyMock).toContain('내 기록 (이 브라우저에 저장됨 · 훈련 모드와 연습 시드는 랭킹 제외)');
 
   const emptyReal = text(
     <Ranking {...STANDARD_BASE} period="daily" day={20261106} remote={true} board="total" rows={[]} mine={[]} callsign="참새12" onBoard={() => {}} placements={PLACEMENTS} />,
   );
-  expect(emptyReal).toContain('아직 기록이 없거나 서버에서 받아오지 못했습니다.');
-  expect(emptyReal).not.toContain('아직 기록이 없습니다');
+  expect(emptyReal).toContain('아직 기록이 없습니다');
+  expect(emptyReal).toContain('아직 내 기록이 없습니다');
   expect(emptyReal).toContain('내 기록 (최근 10개 · 못 보낸 판은 이 브라우저에만 있음 · 훈련 모드와 연습 시드는 랭킹 제외)');
 
   // Loading state: <p role="status">불러오는 중…</p> replaces the board table and empty text, and hides the mock notice.
   const loadingEl = (
-    <Ranking {...STANDARD_BASE} period="daily" day={20261106} remote={true} loading={true} board="total" rows={[fakeRow]} mine={[]} callsign="참새12" onBoard={() => {}} placements={PLACEMENTS} />
+    <Ranking {...STANDARD_BASE} period="daily" day={20261106} remote={true} board="total" rows={null} mine={[]} callsign="참새12" onBoard={() => {}} placements={PLACEMENTS} />
   );
   const loadingHtml = renderToStaticMarkup(loadingEl);
   expect(loadingHtml).toContain('<p role="status">불러오는 중…</p>');
   const loadingLines = text(loadingEl);
   expect(loadingLines[1]).toBe('표준 모드 · 11-06 일일 시드 기록만 집계 · 호출부호당 최고 기록 1개');
   expect(loadingLines).not.toContain('# | 호출부호 | 종합 | 탄 | 초탄 오차 | 일자 |');
-  expect(loadingLines).not.toContain('아직 기록이 없거나 서버에서 받아오지 못했습니다.');
+  expect(loadingLines).not.toContain('아직 기록이 없습니다');
 
   // 내 기록: 11 runs render only the latest 10, with every status cell in the last column.
   const runAt = (i: number, overrides: Partial<Omit<StoredRun, 'record'>> & { record?: Partial<StoredRun['record']> } = {}): StoredRun => ({
@@ -440,7 +438,7 @@ test('랭킹: 창을 먼저 열어 불러오는 중을 보이고, 보드와 내 
   expect(boardReqs).toHaveLength(1);
   expect(mineReqs).toHaveLength(1);
   expect(boardReqs[0]).toMatchObject({ mode: 'standard', scenario: 'base', board: 'total', day: 20261106, args: 4 });
-  expect(loader.state).toEqual({ period: 'daily', mode: 'standard', scenario: 'base', board: 'total', rows: null, mine: [] });
+  expect(loader.state).toEqual({ period: 'daily', mode: 'standard', scenario: 'base', board: 'total', rows: null, mine: null });
   expect(
     renderToStaticMarkup(
       <Ranking
@@ -448,9 +446,8 @@ test('랭킹: 창을 먼저 열어 불러오는 중을 보이고, 보드와 내 
         onPeriod={() => {}}
         day={20261106}
         remote={true}
-        loading={loader.state!.rows === null}
         board={loader.state!.board}
-        rows={loader.state!.rows ?? []}
+        rows={loader.state!.rows}
         mine={loader.state!.mine}
         callsign="참새12"
         onBoard={() => {}}
@@ -531,4 +528,98 @@ test('랭킹: 창을 먼저 열어 불러오는 중을 보이고, 보드와 내 
   );
   expect(dialogHtml).toContain('<button type="button">랭킹</button>');
   expect(dialogHtml).toContain('<dialog aria-labelledby="ranking-title">');
+});
+
+const BOARD_FAILED = '서버에서 보드를 받아오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+const MINE_FAILED = '서버에서 내 기록을 받아오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+const BOARD_EMPTY = '아직 기록이 없습니다';
+const MINE_EMPTY = '아직 내 기록이 없습니다';
+const BOARD_HEAD = '# | 호출부호 | 종합 | 탄 | 초탄 오차 | 일자 |';
+const MINE_HEAD = '일시 | 호출부호 | 모드 | 결과 | 시간 | 탄 | 초탄 오차 | 점수 | 상태 |';
+const someRun = (callsign: string): StoredRun => {
+  const g = oneMission();
+  const sub = submissionOf(callsign, g.sim, { ...init(20261106), scenario: NO_ENEMY }, g.session.log);
+  return { ...sub, createdAt: '2026-11-06T03:00:00.000Z', ranked: true, dailyOk: true, unverifiedWhy: null, sent: 'yes' };
+};
+
+test('랭킹: 보드와 내 기록은 불러오는 중·빈 것·받지 못한 것을 따로 말한다 (#290)', () => {
+  const view = (rows: RankingState['rows'], mine: RankingState['mine']) => {
+    const el = <Ranking {...STANDARD_BASE} remote={true} board="total" rows={rows} mine={mine} callsign="참새12" onBoard={() => {}} placements={PLACEMENTS} />;
+    const lines = text(el);
+    const at = lines.findIndex((l) => l.startsWith('내 기록'));
+    const status = [...renderToStaticMarkup(el).matchAll(/<p role="status">([^<]*)<\/p>/g)].map((m) => m[1]);
+    return { board: lines.slice(5, at), mine: lines.slice(at + 1), status };
+  };
+  expect(view(null, null)).toEqual({ board: ['불러오는 중…'], mine: ['불러오는 중…'], status: ['불러오는 중…', '불러오는 중…'] });
+  expect(view([], [])).toEqual({ board: [BOARD_HEAD, BOARD_EMPTY], mine: [MINE_HEAD, MINE_EMPTY], status: [] });
+  expect(view('failed', 'failed')).toEqual({ board: [BOARD_FAILED], mine: [MINE_FAILED], status: [BOARD_FAILED, MINE_FAILED] });
+  // A failed or loading board hides nothing of 내 기록.
+  for (const rows of ['failed', null] as const) {
+    const { mine } = view(rows, [someRun('참새12')]);
+    expect(mine).toHaveLength(2);
+    expect(mine[1]).toContain('참새12 |');
+  }
+});
+
+test('랭킹: 보드와 내 기록은 따로 끝나고, 늦게 온 옛 실패는 화면을 바꾸지 않는다 (#290)', async () => {
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((yes, no) => ((resolve = yes), (reject = no)));
+    return { promise, resolve, reject };
+  };
+  const boards: ReturnType<typeof deferred<RankRow[]>>[] = [];
+  const mines: ReturnType<typeof deferred<StoredRun[]>>[] = [];
+  const archive: RecordArchive = {
+    submit: () => Promise.reject(new Error('unused')),
+    board: () => (boards.push(deferred()), boards.at(-1)!.promise),
+    mine: () => (mines.push(deferred()), mines.at(-1)!.promise),
+  };
+  const loader = createRankingLoader(archive, 'base', 20261106);
+  const now = () => ({ rows: loader.state!.rows, mine: loader.state!.mine });
+  const settled = () => new Promise((r) => setTimeout(r));
+  const runs = [someRun('참새12')];
+
+  // 내 기록 shows while the board still loads; then the board fails and the rows stay.
+  const first = loader.open('standard', () => {});
+  mines[0]!.resolve(runs);
+  await settled();
+  expect(now()).toEqual({ rows: null, mine: runs });
+  boards[0]!.reject(new Error('board'));
+  await first;
+  expect(now()).toEqual({ rows: 'failed', mine: runs });
+
+  // A new pick loads the board again and keeps the list; a failed re-read does not take it away.
+  const second = loader.pick({ board: 'time' });
+  expect(now()).toEqual({ rows: null, mine: runs });
+  mines[1]!.reject(new Error('mine'));
+  await settled();
+  expect(now()).toEqual({ rows: null, mine: runs });
+
+  // An old failure while the newer read is loading, and another after it settled.
+  const third = loader.pick({ board: 'rounds' });
+  const fourth = loader.pick({ board: 'total' });
+  boards[1]!.reject(new Error('old'));
+  await second;
+  expect(now()).toEqual({ rows: null, mine: runs });
+  boards[3]!.resolve([]);
+  mines[3]!.resolve(runs);
+  await fourth;
+  boards[2]!.reject(new Error('old'));
+  mines[2]!.reject(new Error('old'));
+  await third;
+  expect(now()).toEqual({ rows: [], mine: runs });
+
+  // Reopened, both fail; the next pick asks for both again from loading.
+  const reopened = loader.open('standard', () => {});
+  boards[4]!.reject(new Error('board'));
+  mines[4]!.reject(new Error('mine'));
+  await reopened;
+  expect(now()).toEqual({ rows: 'failed', mine: 'failed' });
+  const retry = loader.pick({ board: 'time' });
+  expect(now()).toEqual({ rows: null, mine: null });
+  boards[5]!.resolve([]);
+  mines[5]!.resolve([]);
+  await retry;
+  expect(now()).toEqual({ rows: [], mine: [] });
 });

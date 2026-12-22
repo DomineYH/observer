@@ -1,5 +1,6 @@
 // The real 기록 보관소 (#256 §6, §7): submits to POST /api/submit-run, reads boards and 내 기록 from Supabase, and keeps
-// what it could not send in this browser. It takes every failure in itself: a game never stops on the server.
+// what it could not send in this browser. A game never stops on the server: submit() takes every server failure in
+// itself; the reads reject as RecordArchive says.
 import { callsignFault } from '../callsign';
 import { headerOf, type RecordArchive, type StoredRun, type Submission, type SubmitReply } from '../index';
 import type { browserRuns, LocalRun } from '../mock/records';
@@ -82,7 +83,7 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
       return run;
     },
     async board(mode, scenario, b, day) {
-      const rows = await within(READ_MS, () => remote.board(mode, scenario, b, day)).catch(() => []);
+      const rows = await within(READ_MS, () => remote.board(mode, scenario, b, day));
       return rows.flatMap((r) =>
         isObject(r) && named(r.callsign) && dated(r.createdAt) && isRankRecord(r.record)
           ? [{ callsign: r.callsign, fake: false, createdAt: r.createdAt, record: r.record }]
@@ -90,7 +91,10 @@ export function supabaseArchive(remote: Remote, post: Post, local: ReturnType<ty
       );
     },
     async mine() {
-      const server: unknown[] = await within(READ_MS, () => remote.runs(KEEP)).catch(() => []);
+      const server: unknown[] = await within(READ_MS, () => remote.runs(KEEP)).catch((e: unknown) => {
+        if (local.load().length) return [];
+        throw e;
+      });
       const here = local.load().map((r): StoredRun => {
         const run = { ...r };
         delete run.id; // this browser's own bookkeeping

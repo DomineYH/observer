@@ -41,6 +41,8 @@ const MODES: { mode: RankedMode; name: string }[] = [
   { mode: 'combat', name: '실전' },
 ];
 const MINE_SHOWN = 10;
+const LOADING = '불러오는 중…';
+const failed = (what: string) => `서버에서 ${what} 받아오지 못했습니다. 잠시 뒤 다시 열어 주세요.`;
 /** A stored UTC ISO time as an ISO string in Korea time (UTC+9, no daylight saving), to be sliced for display. */
 const kst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString();
 /** MM-DD from a YYYYMMDD seed date. */
@@ -64,10 +66,9 @@ interface Props {
   onPeriod: (p: Period) => void;
   day: number;
   remote: boolean;
-  loading: boolean;
   board: Board;
-  rows: readonly RankRow[];
-  mine: readonly StoredRun[];
+  rows: readonly RankRow[] | 'failed' | null; // null: loading
+  mine: readonly StoredRun[] | 'failed' | null;
   callsign: string;
   onBoard: (b: Board) => void;
   placements: readonly Named[]; // 배치 목록: names the 배치 in 내 기록
@@ -79,7 +80,7 @@ interface Props {
 }
 
 /** The dialog's content: the chosen board, its tabs and this browser's runs. */
-export function Ranking({ period, onPeriod, day, remote, loading, board, rows, mine, callsign, onBoard, placements, mode, onMode, scenario, scenarios, onScenario }: Props) {
+export function Ranking({ period, onPeriod, day, remote, board, rows, mine, callsign, onBoard, placements, mode, onMode, scenario, scenarios, onScenario }: Props) {
   const shown = BOARDS.find((b) => b.board === board)!;
   const modeName = MODES.find((m) => m.mode === mode)!.name;
   const scope = period === 'daily' ? `${modeName} 모드 · ${dayText(day)} 일일 시드 기록만 집계` : `${modeName} 모드·일일 시드 기록만 집계`;
@@ -87,7 +88,7 @@ export function Ranking({ period, onPeriod, day, remote, loading, board, rows, m
     <>
       <h2 id="ranking-title">랭킹</h2>
       <p>
-        {scope} · 호출부호당 최고 기록 1개{!loading && rows.some((r) => r.fake) && ' · 목업 표시는 가상의 예시 데이터입니다.'}
+        {scope} · 호출부호당 최고 기록 1개{Array.isArray(rows) && rows.some((r) => r.fake) && ' · 목업 표시는 가상의 예시 데이터입니다.'}
       </p>
       <div>
         {PERIODS.map((p) => (
@@ -119,8 +120,8 @@ export function Ranking({ period, onPeriod, day, remote, loading, board, rows, m
           </button>
         ))}
       </div>
-      {loading ? (
-        <p role="status">불러오는 중…</p>
+      {rows === null || rows === 'failed' ? (
+        <p role="status">{rows === null ? LOADING : failed('보드를')}</p>
       ) : (
         <>
           <table>
@@ -147,7 +148,7 @@ export function Ranking({ period, onPeriod, day, remote, loading, board, rows, m
               ))}
             </tbody>
           </table>
-          {!rows.length && <p>{remote ? '아직 기록이 없거나 서버에서 받아오지 못했습니다.' : '아직 기록이 없습니다'}</p>}
+          {!rows.length && <p>아직 기록이 없습니다</p>}
         </>
       )}
       {board !== 'total' && <p>섬멸 시간·사용 탄은 모든 전투부대를 격멸·제압하고 관측반이 살아남은 기록만 오릅니다. 정확도 = 사격 임무별 초탄 오차 평균 (작을수록 좋음).</p>}
@@ -156,38 +157,46 @@ export function Ranking({ period, onPeriod, day, remote, loading, board, rows, m
           ? '내 기록 (최근 10개 · 못 보낸 판은 이 브라우저에만 있음 · 훈련 모드와 연습 시드는 랭킹 제외)'
           : '내 기록 (이 브라우저에 저장됨 · 훈련 모드와 연습 시드는 랭킹 제외)'}
       </h3>
-      <table>
-        <thead>
-          <tr>
-            {['일시', '호출부호', '모드', '결과', '시간', '탄', '초탄 오차', '점수', '상태'].map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {mine.slice(0, MINE_SHOWN).map((r, i) => (
-            <tr key={`${r.createdAt}-${i}`}>
-              <td>{kst(r.createdAt).slice(5, 16).replace('T', ' ')}</td>
-              <td>{r.callsign}</td>
-              <td>{modeOf(r, placements)}</td>
-              <td>{resultOf(r)}</td>
-              <td>{r.record.clearTick === null ? '—' : clock(r.record.clearTick)}</td>
-              <td>{r.record.roundsTotal}</td>
-              <td>{r.record.firstErrorAvg ?? '—'}</td>
-              <td>{r.record.score}</td>
-              <td>{statusOf(r, remote)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {mine === null || mine === 'failed' ? (
+        <p role="status">{mine === null ? LOADING : failed('내 기록을')}</p>
+      ) : (
+        <>
+          <table>
+            <thead>
+              <tr>
+                {['일시', '호출부호', '모드', '결과', '시간', '탄', '초탄 오차', '점수', '상태'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {mine.slice(0, MINE_SHOWN).map((r, i) => (
+                <tr key={`${r.createdAt}-${i}`}>
+                  <td>{kst(r.createdAt).slice(5, 16).replace('T', ' ')}</td>
+                  <td>{r.callsign}</td>
+                  <td>{modeOf(r, placements)}</td>
+                  <td>{resultOf(r)}</td>
+                  <td>{r.record.clearTick === null ? '—' : clock(r.record.clearTick)}</td>
+                  <td>{r.record.roundsTotal}</td>
+                  <td>{r.record.firstErrorAvg ?? '—'}</td>
+                  <td>{r.record.score}</td>
+                  <td>{statusOf(r, remote)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!mine.length && <p>아직 내 기록이 없습니다</p>}
+        </>
+      )}
     </>
   );
 }
 
 export type RankingPick = { period: Period; mode: RankedMode; scenario: string; board: Board };
-export type RankingState = RankingPick & { rows: RankRow[] | null; mine: StoredRun[] };
+export type RankingState = RankingPick & { rows: RankRow[] | 'failed' | null; mine: StoredRun[] | 'failed' | null };
 
-/** Loads one board and 내 기록 together, discarding any answer overtaken by a newer selection. */
+/** Asks for one board and 내 기록 together and shows each as it settles, discarding any answer or failure overtaken by a
+ * newer selection. */
 export function createRankingLoader(
   archive: RecordArchive,
   dailyScenarioId: string,
@@ -202,12 +211,23 @@ export function createRankingLoader(
   };
   const load = (p: RankingPick, fresh = false): Promise<void> => {
     const id = ++req;
-    set({ ...p, rows: null, mine: fresh ? [] : (state?.mine ?? []) });
+    set({ ...p, rows: null, mine: !fresh && Array.isArray(state?.mine) ? state.mine : null });
     const board = p.period === 'daily' ? archive.board(p.mode, dailyScenarioId, p.board, seedDay) : archive.board(p.mode, p.scenario, p.board);
     const mine = archive.mine();
-    return Promise.all([board, mine]).then(([rows, myRuns]) => {
-      if (id === req) set({ ...p, rows, mine: myRuns });
-    });
+    const answer = (patch: Partial<RankingState>) => {
+      if (id === req) set({ ...state!, ...patch });
+    };
+    return Promise.all([
+      board.then(
+        (rows) => answer({ rows }),
+        () => answer({ rows: 'failed' }),
+      ),
+      // A failed re-read keeps the list already read.
+      mine.then(
+        (runs) => answer({ mine: runs }),
+        () => answer({ mine: Array.isArray(state!.mine) ? state!.mine : 'failed' }),
+      ),
+    ]).then(() => {});
   };
   return {
     get state() {
@@ -255,8 +275,7 @@ export function RankingDialog(props: {
             board={shown.board}
             day={seedDay}
             remote={remote}
-            loading={shown.rows === null}
-            rows={shown.rows ?? []}
+            rows={shown.rows}
             mine={shown.mine}
             callsign={callsign}
             placements={props.placements}
