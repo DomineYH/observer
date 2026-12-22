@@ -6,7 +6,7 @@ You are the coordinator. You own the progress and decisions for planning, implem
 
 Give each worker one clear outcome. Specify the working directory, necessary context, deliverable, verification method, what may be changed, what must not be touched, and the absolute path to the report file. When starting a worker, explicitly set its model and effort and follow my requirements. Pass model and effort as agent-specific arguments after `--` in `herdr agent start` (see "Roles and models" below).
 
-Research and review workers may use the relevant checkout, but must keep it read-only except for writing report files. Give workers making concurrent changes in a Git repository separate worktrees so that no two writers share a checkout (`herdr worktree create --branch <name> --no-focus`).
+Research and review workers keep the repository read-only except for their report path. Work locations, branches, detached review worktrees, and one-tab-per-group Herdr layout follow `.routing/ROUTING_POLICY.md` (`ORDER-11`, `ORDER-12`): create worktrees with `git worktree add` (never `herdr worktree create`), open one tab per group with `herdr tab create`, and split later worker panes inside that tab with `herdr pane split --cwd <location> --no-focus`.
 
 Use Herdr to assign work, wait for results, read reports, and take follow-up action yourself. Do not ask me to relay messages between panes. Have workers return a short report including the outcome, commit or artifact location, verification results, and unresolved issues. For long results, write files according to "Report file rules" below and print only the file path and a summary on screen. Do not dump full logs into the main conversation. After delegating work, stop generating a response and wait for the completion signal from the other pane.
 
@@ -38,11 +38,11 @@ Harness, model and effort come from `.routing/models.json`, which holds the repo
 
 
 - Implementation: send the work order itself as the instructions, and include: "Write the code yourself, no subagents or PR, commit and then report." If the implementation worker requests external facts or additional work in its report, decide what is needed and assign it to the appropriate worker.
-- Review: All code changes receive an independent review. Skip commits that change only documentation. Specify a commit SHA and have the reviewer inspect only that version. Alongside bugs, security, and missing tests, check that code and test names match `GLOSSARY.md` terminology, that existing decisions in `docs/adr/` are not violated, and that new terms or decisions are not missing from the records.
+- Review: All code changes receive an independent review. Skip commits that change only documentation. Specify a commit SHA and have the reviewer inspect only that version in a detached worktree (`ORDER-11`). Alongside bugs, security, and missing tests, check `CODING_STANDARDS.md`, verify code and test names match `GLOSSARY.md` terminology, check that existing decisions in `docs/adr/` are not violated, and note any missing terms or decisions.
 - E2E: Use only for changes to the UI or user flows. Turn the spec issue's acceptance criteria into scenarios and have the worker verify them by clicking and typing in a real browser (such as Playwright MCP). Include the app startup command and target URL in the instructions.
 - External research (official documentation, third-party APIs, specs, source code, and other material outside the working directory): When `/research` is invoked, a `wayfinder:research` ticket is being handled, or a worker requests an external fact, delegate to a research worker instead of starting a subagent within the session. Independent questions may be handled in parallel in multiple research worker panes (for example, `researcher-auth` and `researcher-billing`). You post results to a ticket or push them on a branch only after user approval.
-- In-repository exploration (code structure, call relationships, root-cause investigation) is handled by the implementation worker with an order that says not to change code yet.
-- Review and E2E workers use the implementation worktree as their working directory. They use it read-only while the implementation worker is stopped.
+- In-repository exploration (code structure, call relationships, root-cause investigation) uses the read-only `inspector` role in the host checkout (`ROLE-4`, `ORDER-7`, `ORDER-11`).
+- Review and special-test workers run in a detached worktree at the fixed target commit (`ORDER-11`), never in the implementer's worktree.
 - After fixes, the same review and E2E workers recheck the revised commit. Repeat fixes and rechecks at most twice; if Blocking findings or FAILs remain, report them to the user.
 
 ## Report file rules
@@ -58,36 +58,36 @@ Harness, model and effort come from `.routing/models.json`, which holds the repo
 Follow the official herdr skill for general practices such as focus, targeting, and closing panes. The sequence below is specific to this workflow.
 
 ```bash
-# 1) Implementation worker: create a worktree and start in its first pane
-wt=$(herdr worktree create --branch feat/order-cancel --no-focus)
-impl_pane=$(printf '%s\n' "$wt" | jq -r '.result.root_pane.pane_id')
-impl_ws=$(printf '%s\n' "$wt" | jq -r '.result.workspace.workspace_id')
-impl_dir=$(printf '%s\n' "$wt" | jq -r '.result.worktree.path')
-# impl_harness and impl_flags (a Bash array) hold the implementer's resolved settings; see "Roles and models"
+# 1) First order in a task group: create worktree (if writer) and open the group tab in workspace w5
+git worktree add -b jev/<task>-<slug> "$HOME/.herdr/worktrees/observer/jev/<task>-<slug>" main
+tab=$(herdr tab create --workspace w5 --cwd "$impl_dir" --label "<task> <short title>" --no-focus)
+impl_pane=$(printf '%s\n' "$tab" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['root_pane']['pane_id'])")
+# impl_harness and impl_flags hold the implementer's resolved settings; see "Roles and models"
 herdr agent start impl --kind "$impl_harness" --pane "$impl_pane" -- "${impl_flags[@]}"
 
-# 2) Read-only worker: create a sibling pane and read its ID from the JSON response
-split=$(herdr pane split --current --direction right --cwd "$impl_dir" --no-focus)
-review_pane=$(printf '%s\n' "$split" | jq -r '.result.pane.pane_id')
-# See "Roles and models" above for worker start commands
+# 2) Later order in the same group (e.g. detached review worktree): split inside the group tab
+git worktree add --detach "$HOME/.herdr/worktrees/observer/<order_id>" "<commit>"
+split=$(herdr pane split "$impl_pane" --direction right --cwd "$review_dir" --no-focus)
+review_pane=$(printf '%s\n' "$split" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['pane']['pane_id'])")
 
-# 3) Prompt one worker and wait
+# 3) Prompt one worker and wait (claude / codex)
 herdr agent prompt impl "<instructions>" --wait --timeout 540000
 
-# 4) Run review and E2E in parallel: send the first prompt without --wait,
-#    wait on the second prompt, then wait for the first
-herdr agent prompt reviewer "<review instructions>"
-herdr agent prompt tester "<E2E instructions>" --wait --timeout 540000
-herdr agent wait reviewer --timeout 540000
-
-# 5) Keep status checks brief
+# 4) Keep status checks brief
 herdr agent get reviewer
 herdr agent read reviewer --source recent-unwrapped --lines 40
 
-# 6) Clean up
+# 5) Clean up after merge or review
 herdr pane close "$review_pane"
-herdr worktree remove --workspace "$impl_ws"    # Does not delete the branch
+git worktree remove "$review_dir"
 ```
+
+## Harness startup, waiting, and WSL notes
+
+- **`claude`**: Launch with `--dangerously-skip-permissions`. Claude Code reports `done` to Herdr while background shell tasks are still running; verify completion by checking the report file and waiting with `herdr pane wait-output` for the final status token.
+- **`codex`**: Launch with `--dangerously-bypass-approvals-and-sandbox`. If the `Hooks need review` prompt appears on startup, send `esc` (`herdr agent send-keys <name> esc`) before prompting.
+- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --regex '<final token>'` (omitting that token from the prompt text), and confirm the report file exists.
+- **WSL Playwright & `engines`**: Run targeted Playwright specs locally with `--project=chromium --workers=1` to avoid WSL load contention. Leave `npm run test:engines` WebKit and the full E2E shard matrix to CI (this WSL host lacks WebKit system libraries). Keep local worktrees on ext4 (`~/.herdr/worktrees/observer/...`) and run `npm ci` inside each worktree.
 
 ## Waiting and uncertain states
 
