@@ -270,7 +270,7 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
     (window as unknown as Record<string, boolean>).__tutorialNoReload = true;
   });
   const changes = page.locator('dialog.scorelog li');
-  await expect(changes).not.toHaveCount(0); // this game's 점수 내역 (#284)
+  await expect(changes.filter({ hasText: '전과 보고 일치 +30' })).not.toHaveCount(0); // this game's 점수 내역, a gain (#284)
   await debrief.getByRole('button', { name: '다시 하기', exact: true }).click();
   await expect(debrief).toHaveCount(0);
   await expect(bar).toBeVisible();
