@@ -260,17 +260,24 @@ test('실제 보관소: 내 기록은 서버의 행과 이 브라우저의 행�
   expect(scoresOf(await archive.mine())).toEqual([[2, 'failed'], [1, 'failed']]);
 });
 
+test('실제 보관소: 서버 읽기가 실패하고 이 브라우저에 남은 판도 없으면 내 기록은 거절한다', async () => {
+  const { fake, archive } = named();
+  expect(await archive.mine()).toEqual([]); // a read that worked and found nothing
+  fake.failing.add('runs');
+  await expect(archive.mine()).rejects.toThrow();
+});
+
 test('실제 보관소: 내 기록 읽기는 8초까지', async () => {
   for (const [ms, n] of [
     [7999, 1],
-    [8000, 0],
+    [8000, 'rejected'],
   ] as const) {
     const { fake, archive } = named();
     fake.runs = [reply()];
     fake.delayMs.runs = ms;
-    const mine = archive.mine();
+    const mine = archive.mine().then((r) => r.length, () => 'rejected');
     await vi.advanceTimersByTimeAsync(8000);
-    expect(await mine, String(ms)).toHaveLength(n);
+    expect(await mine, String(ms)).toBe(n);
   }
 });
 
@@ -301,22 +308,26 @@ test('실제 보관소: 보드는 서버의 행, 틀린 행은 그것만 버린�
     { ...BOARD_ROW, callsign: '제비', fake: false, record: { ...BOARD_ROW.record, clearTick: null, cleared: false } },
   ]);
   expect(fake.boardAsked).toEqual(['combat', 'base-mungyeong', 'time', 20261209]);
-  // Failure gives an empty board.
-  fake.failing.add('board');
+  // A failed read and an answer that is no list are not an empty board.
+  fake.boardRows = {} as unknown[];
+  await expect(archive.board('standard', 'base', 'total')).rejects.toThrow();
+  fake.boardRows = [];
   expect(await archive.board('standard', 'base', 'total')).toEqual([]);
+  fake.failing.add('board');
+  await expect(archive.board('standard', 'base', 'total')).rejects.toThrow();
 });
 
 test('실제 보관소: 보드 읽기는 8초까지', async () => {
   for (const [ms, n] of [
     [7999, 1],
-    [8000, 0],
+    [8000, 'rejected'],
   ] as const) {
     const { fake, archive } = named();
     fake.boardRows = [BOARD_ROW];
     fake.delayMs.board = ms;
-    const board = archive.board('standard', 'base', 'total');
+    const board = archive.board('standard', 'base', 'total').then((r) => r.length, () => 'rejected');
     await vi.advanceTimersByTimeAsync(8000);
-    expect(await board, String(ms)).toHaveLength(n);
+    expect(await board, String(ms)).toBe(n);
   }
 });
 
