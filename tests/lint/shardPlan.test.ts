@@ -18,6 +18,10 @@ const spec = (file: string, line: number, title: string, project = 'chromium'): 
 const fileSuite = (file: string, specs: Spec[], suites: Suite[] = []): Suite => ({ title: file, file, line: 0, specs, suites });
 const listOf = (suites: Suite[]): List => ({ config: { rootDir: '/repo/tests/smoke', configFile: '/repo/playwright.e2e.config.ts' }, suites, errors: [] });
 const ids = (plan: Shard[]) => plan.flatMap((s) => s.tests.map((t) => t.id));
+const drift = (listed: string[], durations: Record<string, number>) => ({
+  missing: listed.filter((id) => !(id in durations)),
+  stale: Object.keys(durations).filter((id) => !listed.includes(id)),
+});
 
 // About 20 specs: one inside a describe, one on the real project, one with no duration.
 const SYNTH = listOf([
@@ -89,7 +93,7 @@ test('ambiguous run arguments throw', async () => {
   expect(() => planShards(onDescribe, {}, 2)).toThrow(/describe line/);
 });
 
-test('real --list: 12 shards cover every spec once, and durations.json knows nearly all of them', { timeout: 60_000 }, async () => {
+test('real --list: 12 shards cover every spec once, and durations.json knows exactly them', { timeout: 60_000 }, async () => {
   const { planShards } = await load();
   const out = execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', 'playwright.e2e.config.ts', '--list', '--reporter=json'], { cwd: ROOT, maxBuffer: 16 << 20 });
   const list = JSON.parse(out.toString()) as List;
@@ -97,8 +101,16 @@ test('real --list: 12 shards cover every spec once, and durations.json knows nea
   const listed = planShards(list, durations, 1)[0]!.tests.map((t) => t.id);
   expect(listed.length).toBeGreaterThan(0);
   expect(ids(planShards(list, durations, 12)).sort()).toEqual([...listed].sort());
-  const missing = listed.filter((id) => !(id in durations));
-  expect(missing.length <= listed.length * 0.1, `no duration for: ${missing.join(', ')}`).toBe(true);
+  const { missing, stale } = drift(listed, durations);
+  expect(missing, 'no duration in tests/smoke/durations.json (measure the test and add it)').toEqual([]);
+  expect(stale, 'duration for no listed test (renamed or removed: drop the key)').toEqual([]);
+});
+
+test('a test without a duration and a duration without a test are both named', () => {
+  expect(drift(['a.spec.ts › kept', 'new.spec.ts › added'], { 'a.spec.ts › kept': 1, 'a.spec.ts › old name': 2 })).toEqual({
+    missing: ['new.spec.ts › added'],
+    stale: ['a.spec.ts › old name'],
+  });
 });
 
 type Filters = { testFilter: (test: object) => boolean };
