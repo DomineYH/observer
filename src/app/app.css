@@ -120,6 +120,26 @@ td:last-child {
 .hb-label {
   color: var(--dim);
 }
+/* The 점수 is the 점수 내역's opener (#284): a button laid over the stat, taller than the text, adding no width. */
+.hb-score {
+  position: relative;
+}
+.hb-score output {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.band > header .hb-score-trigger {
+  position: absolute;
+  inset: -4px 0;
+  width: 100%;
+  height: calc(100% + 8px);
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.band > header .hb-score-trigger:focus-visible {
+  outline: 2px solid var(--amber);
+}
 .tag {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -380,7 +400,8 @@ td:last-child {
 .tutorial-bar-actions .tutorial-bar-primary:hover:not(:disabled) {
   background: #77d2e6;
 }
-dialog.quickref {
+dialog.quickref,
+dialog.scorelog {
   background: var(--panel);
   color: var(--txt);
   border: 1px solid var(--line);
@@ -394,10 +415,12 @@ dialog.quickref {
   line-height: 1.4;
   word-break: keep-all;
 }
-dialog.quickref::backdrop {
+dialog.quickref::backdrop,
+dialog.scorelog::backdrop {
   background: rgba(0, 0, 0, 0.72);
 }
-.quickref-head {
+.quickref-head,
+.scorelog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -406,9 +429,32 @@ dialog.quickref::backdrop {
   margin-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
-.quickref-head h2 {
+.quickref-head h2,
+.scorelog-head h2 {
   margin: 0;
   font-size: 15px;
+  color: var(--amber);
+}
+dialog.scorelog {
+  width: min(360px, calc(100vw - 16px));
+}
+.scorelog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.scorelog li {
+  display: flex;
+  gap: 8px;
+}
+.scorelog li strong {
+  margin-left: auto;
+}
+.scorelog [data-sign='gain'] {
+  color: var(--cyan);
+}
+.scorelog [data-sign='loss'] {
   color: var(--amber);
 }
 .quickref-section {
