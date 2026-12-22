@@ -44,11 +44,12 @@ const determinism = (...importBans) => ({
 });
 
 // 점수 (#303): only addScore (src/sim/score.ts) writes it, so the 점수 내역 sums to it. Plain and pattern targets alike.
-// ponytail: syntax only — an alias, Object.assign or a `!`/`as` wrapper gets past; a type-aware readonly would close those.
+// ponytail: syntax only — a computed key (`s[k]`), Object.assign, a TS wrapper (`!`, `as`) or a for-of target gets past;
+// a type-aware readonly would close those.
 const banScoreWrites = (except = '') => {
-  const target = ':matches(AssignmentExpression > MemberExpression.left, UpdateExpression > MemberExpression.argument, ArrayPattern > MemberExpression, ObjectPattern > Property > MemberExpression.value, RestElement > MemberExpression.argument)';
+  const target = ':matches(AssignmentExpression > MemberExpression.left, UpdateExpression > MemberExpression.argument, ArrayPattern > MemberExpression, ObjectPattern > Property > MemberExpression.value, RestElement > MemberExpression.argument, AssignmentPattern > MemberExpression.left)';
   return {
-    selector: `${target}:matches([computed=false][property.name='score'], [property.value='score'])${except}`,
+    selector: `${target}:matches([computed=false][property.name='score'], [property.value='score'], [property.expressions.length=0][property.quasis.0.value.cooked='score'])${except}`,
     message: '점수는 addScore(src/sim/score.ts)로만 바꾼다',
   };
 };
