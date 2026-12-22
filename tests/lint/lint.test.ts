@@ -79,6 +79,29 @@ describe('린트', () => {
     for (const code of allowed) expect(await rulesFor('src/sim/__probe__.ts', code), code).toEqual([]);
   }, 30000);
 
+  test('린트: 점수는 score.ts만 바꾼다', async () => {
+    const writes = [
+      's.score = 0', 'state.score += 10', 's.score -= 5', 's.score *= 2', 's.score /= 2', 's.score %= 2', 's.score **= 2',
+      's.score &&= 1', 's.score++', '--s.score', "s['score'] += 1", "s['score']++",
+      '[s.score] = [1]', '({ a: s.score } = { a: 1 })', '[...s.score] = [1]',
+    ];
+    const banned = async (file: string, code: string) =>
+      (await eslint.lintText(`export {}; ${code};`, { filePath: file }))[0]!.messages.some((m) => m.message.includes('addScore'));
+    for (const code of writes)
+      for (const file of ['src/sim/__probe__.ts', 'src/sim/radio/__probe__.ts', 'src/sim/report.ts'])
+        expect(await banned(file, code), `${file}: ${code}`).toBe(true);
+    // The one writer, and 임무's own 점수 in report.ts.
+    for (const code of writes) expect(await banned('src/sim/score.ts', code), code).toBe(false);
+    expect(await rulesFor('src/sim/report.ts', 'export {}; m.score += 5;')).toEqual([]);
+    expect(await banned('src/sim/__probe__.ts', 'm.score += 5')).toBe(true);
+    // Reading the 점수 stays allowed.
+    expect(await rulesFor('src/sim/__probe__.ts', 'export {}; const a = [s.score]; a[s.score] = s.score; o = { score: s.score };')).toEqual([]);
+    // The two exceptions keep the other bans.
+    for (const file of ['src/sim/score.ts', 'src/sim/report.ts'])
+      for (const code of ['Math.random()', "import('../../terrain/x')"])
+        expect(await rulesFor(file, `export {}; ${code};`), `${file}: ${code}`).toContain('no-restricted-syntax');
+  }, 30000);
+
   test('린트: 모듈 의존 자기 검사', async () => {
     const forbidden: [string, string][] = [
       ['src/sim/__probe__.ts', "import { x } from '@content/scenario';"],

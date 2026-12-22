@@ -43,6 +43,16 @@ const determinism = (...importBans) => ({
   ],
 });
 
+// 점수 (#303): only addScore (src/sim/score.ts) writes it, so the 점수 내역 sums to it. Plain and pattern targets alike.
+// ponytail: syntax only — an alias, Object.assign or a `!`/`as` wrapper gets past; a type-aware readonly would close those.
+const banScoreWrites = (except = '') => {
+  const target = ':matches(AssignmentExpression > MemberExpression.left, UpdateExpression > MemberExpression.argument, ArrayPattern > MemberExpression, ObjectPattern > Property > MemberExpression.value, RestElement > MemberExpression.argument)';
+  return {
+    selector: `${target}:matches([computed=false][property.name='score'], [property.value='score'])${except}`,
+    message: '점수는 addScore(src/sim/score.ts)로만 바꾼다',
+  };
+};
+
 // Module dependency limits (spec 모듈 table). A later config object replaces a rule's options instead of
 // merging them, so each object carries the full pattern list.
 const ban = (regex, message, allowTypeImports = false) => ({ regex, message, allowTypeImports });
@@ -129,6 +139,9 @@ export default defineConfig(
   // processing rules (same rules, ADR 0002). The fetch stage beside the rules is free of them.
   { files: ['src/sim/**', 'src/adapters/mock/terrain/**', 'src/adapters/terrainFile/**'], rules: determinism(...NO_TERRAIN_DYNAMIC) },
   { files: ['terrain/pipeline/rules/**'], rules: determinism(...NO_SCENARIO_DYNAMIC) },
+  { files: ['src/sim/**'], ignores: ['src/sim/score.ts', 'src/sim/report.ts'], rules: determinism(...NO_TERRAIN_DYNAMIC, banScoreWrites()) },
+  // report.ts also writes 임무's own 점수 (m.score).
+  { files: ['src/sim/report.ts'], rules: determinism(...NO_TERRAIN_DYNAMIC, banScoreWrites(":not([object.name='m'][computed=false])")) },
   // Stored strings (callsigns, records) reach the screen only as React text, which escapes them.
   {
     files: ['src/ui/**', 'src/app/**'],
