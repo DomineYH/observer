@@ -145,6 +145,8 @@ async function toTutorialDescription(page: Page, miss = false) {
   await expect.poll(() => ticks(page), { timeout: 10_000 }).toBeGreaterThan(t0);
   await expect(east).toBeFocused();
   if (miss) await east.fill(String(Number(await east.inputValue()) + 60));
+  // The 표적성질 form freezes its options when it opens, so the unit size must be observed before this send.
+  await expect(page.getByRole('region', { name: '표적 목록' })).toContainText('1개 소대', { timeout: 15_000 });
   await send.click();
   await expect(bar).toContainText('튜토리얼 7/10');
   await expect(bar).toContainText('표적성질 송신');
