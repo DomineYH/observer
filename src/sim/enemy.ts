@@ -6,6 +6,7 @@ import { fireShells } from './losses';
 import type { Ctx } from './procedure';
 import { next } from './rng';
 import { heightAt, type TerrainData } from './terrain';
+import { addScore } from './score';
 import type { FieldEffect, Platoon, SimState } from './types';
 
 const DT = 0.05; // seconds per tick
@@ -95,7 +96,7 @@ export function updatePlatoon(st: SimState, ctx: Ctx, pid: number): void {
     // 진지 돌파: it still walks this tick (demo), then holds there for good
     if (dist < OVERRUN.m && p.members.filter((q) => q.alive).length / p.members.length > OVERRUN.strength) {
       p.state = 'overran';
-      st.score += OVERRUN.points;
+      addScore(st, 'overrun', OVERRUN.points);
       ctx.note({ what: 'overrun', pid });
     }
     const want = dist < DEPLOY_M ? 1 : 0;
@@ -113,7 +114,7 @@ export function updatePlatoon(st: SimState, ctx: Ctx, pid: number): void {
     } else if (p.state === 'support' && tick >= p.nextFire) {
       p.nextFire = tick + ticks(8 + next(ai) * 8);
       if (st.platoons.every((q) => q.type !== 'apc' || q.lastFire < 0)) ctx.note({ what: 'apc_fire' }); // the first of the game
-      st.score += APC_FIRE_POINTS;
+      addScore(st, 'apc_fire', APC_FIRE_POINTS);
       p.lastFire = tick;
       emit(st, t, p, pid, 'muzzle', 'veh', 1.5, LIFE.apcMuzzle, true);
     }

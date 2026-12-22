@@ -8,6 +8,7 @@ import { schedule } from './queue';
 import { cos, sin } from './math';
 import { gauss, next } from './rng';
 import { EYE_HEIGHT, heightAt, lineOfSight, underCanopy } from './terrain';
+import { addScore } from './score';
 import type { Platoon, SimState, Shooter } from './types';
 
 export const EXPOSURE_TICKS = 100;
@@ -77,7 +78,7 @@ function compromise(s: SimState, ctx: Ctx, pid: number): void {
 export function lose(s: SimState, ctx: Ctx, cause: Shooter | 'friendly'): void {
   if (s.observerLost) return;
   s.observerLost = true;
-  s.score += LOST_SCORE;
+  addScore(s, 'observer_lost', LOST_SCORE);
   ctx.note({ what: 'lost', cause });
   schedule(s, s.tick + ticks(END_S), 'end');
 }
