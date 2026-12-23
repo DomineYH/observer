@@ -67,6 +67,7 @@ herdr agent start impl --kind "$impl_harness" --pane "$impl_pane" -- "${impl_fla
 
 # 2) Later order in the same group (e.g. detached review worktree): split inside the group tab
 git worktree add --detach "$HOME/.herdr/worktrees/observer/<order_id>" "<commit>"
+(cd "$review_dir" && npm ci --no-audit --no-fund)
 split=$(herdr pane split "$impl_pane" --direction right --cwd "$review_dir" --no-focus)
 review_pane=$(printf '%s\n' "$split" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['pane']['pane_id'])")
 
@@ -86,7 +87,7 @@ git worktree remove "$review_dir"
 
 - **`claude`**: Launch with `--dangerously-skip-permissions`. Claude Code reports `done` to Herdr while background shell tasks are still running; verify completion by checking the report file and waiting with `herdr pane wait-output` for the final status token.
 - **`codex`**: Launch with `--dangerously-bypass-approvals-and-sandbox`. If the `Hooks need review` prompt appears on startup, send `esc` (`herdr agent send-keys <name> esc`) before prompting.
-- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --regex '<final token>'` (omitting that token from the prompt text), and confirm the report file exists.
+- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --source visible --regex '<final token>|Allow access|needs you|Yes, allow'` (omitting that token from the prompt text), and confirm the report file exists. The other patterns catch permission prompts (a detached worktree's `.git`, a report path outside the worktree) before the timeout; answer the prompt, then wait again.
 - **WSL Playwright & `engines`**: Run targeted Playwright specs locally with `--project=chromium --workers=1` to avoid WSL load contention. Leave `npm run test:engines` WebKit and the full E2E shard matrix to CI (this WSL host lacks WebKit system libraries). Keep local worktrees on ext4 (`~/.herdr/worktrees/observer/...`) and run `npm ci` inside each worktree.
 
 ## Waiting and uncertain states
