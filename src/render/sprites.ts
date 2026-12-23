@@ -9,7 +9,7 @@ export interface Sprite {
   sy: number;
   fwd: number; // m ahead of the eye
   k: number; // pixels per metre at that distance
-  fz: number; // fog mix 0–0.9
+  fz: number; // fog mix 0–MAX_SPRITE_FOG
   kind: 'man' | 'veh' | 'tube' | 'truck';
   side: 'enemy' | 'friend';
   prone: boolean;
@@ -19,6 +19,7 @@ export interface Sprite {
 }
 
 const MARGIN = 6;
+const MAX_SPRITE_FOG = 0.7; // a seen thing keeps its outline against the fog (#279)
 const PACE = { apc: 5, assault: 2.8, walk: 2, friend: 1.2, truck: 7 }; // leg-phase speeds (friends: walking or running)
 
 /** The sprites to draw, far first: alive and seen members of units that have set off, our seen men and the truck. */
@@ -29,7 +30,7 @@ export function spritesOf(s: ReadonlySimState, v: ViewGeometry, t: TerrainData, 
   const look = (q: { x: number; y: number; ph: number }, kind: Sprite['kind'], side: Sprite['side'], prone: boolean, moving: boolean, dir: number, speed: number) => {
     const pr = project(v, { x: q.x, y: q.y, z: heightAt(t, q.x, q.y) });
     if (!pr || pr.sx < -MARGIN || pr.sx > v.cx * 2 + MARGIN) return;
-    const fz = Math.min(0.9, 1 - Math.exp(-sigma * pr.fwd));
+    const fz = Math.min(MAX_SPRITE_FOG, 1 - Math.exp(-sigma * pr.fwd));
     out.push({ sx: pr.sx, sy: pr.sy, fwd: pr.fwd, k: v.focal / pr.fwd, fz, kind, side, prone, moving, rel: dir - v.h / MIL, ph: q.ph + time * speed * 3 });
   };
   for (const p of s.platoons) {

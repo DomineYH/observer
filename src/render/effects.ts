@@ -34,6 +34,7 @@ const BURST_FLASH = [255, 238, 170];
 const EARTH = [104, 94, 78]; // 연기·흙먼지 of a burst
 const AIRBURST = [64, 64, 66]; // 접근신관's puff
 const VT_HEIGHT_M = 7;
+const MIN_BURST_TR = 0.56; // a seen 탄착 fades no further into the haze than this (#279)
 
 export function drawEffects(buf: ViewBuffers, v: ViewGeometry, s: ReadonlySimState, w: Weather): void {
   const { sigma } = atmosphere(w);
@@ -47,17 +48,18 @@ export function drawEffects(buf: ViewBuffers, v: ViewGeometry, s: ReadonlySimSta
     const tr = Math.exp(-sigma * Math.hypot(e.x - v.eye.x, e.y - v.eye.y));
     if (e.kind === 'burst') {
       const up = e.vt ? VT_HEIGHT_M : 0;
+      const burstTr = Math.max(tr, MIN_BURST_TR);
       const f = age < 0.3 && project(v, { x: e.x, y: e.y, z: e.gz + up });
-      if (f) disc(buf, f.sx, f.sy, Math.max(1.6, 8 * (v.focal / f.fwd)), BURST_FLASH, Math.sqrt(tr), 0);
+      if (f) disc(buf, f.sx, f.sy, Math.max(1.6, 8 * (v.focal / f.fwd)), BURST_FLASH, Math.sqrt(burstTr), 0);
       if (age <= 0.05) continue;
       const rise = 4 + age * 2.4;
       const r = (fwd: number) => Math.max(1.2, (6 + age * 2.2) * (v.focal / fwd));
       const sx = e.x + wx * age; // demo 1176: the puff rides the wind
       const sy = e.y + wy * age;
       const a = e.vt && project(v, { x: sx, y: sy, z: e.gz + up + rise });
-      if (a) disc(buf, a.sx, a.sy, r(a.fwd) * 0.9, AIRBURST, 0.8 * (1 - t) * tr, 7);
+      if (a) disc(buf, a.sx, a.sy, r(a.fwd) * 0.9, AIRBURST, 0.8 * (1 - t) * burstTr, 7);
       const p = project(v, { x: sx, y: sy, z: e.gz + rise * (e.vt ? 0.4 : 1) });
-      if (p) disc(buf, p.sx, p.sy, r(p.fwd), EARTH, 0.78 * (1 - t) * tr, 3);
+      if (p) disc(buf, p.sx, p.sy, r(p.fwd), EARTH, 0.78 * (1 - t) * burstTr, 3);
       continue;
     }
     const c = signalAt(e, s.tick, w); // the same place the simulation sees, picks and watches
