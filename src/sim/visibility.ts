@@ -6,7 +6,9 @@ import type { FieldEffect, Member, SimState, Weather } from './types';
 
 /** Smallest angular height seen, mils: 1.7 m standing ≈ 1.1 km by eye, ≈ 5.7 km through binoculars. */
 export const DET_MIL = { eye: 1.5, bino: 0.3 };
-const OPAQUE = 0.9; // Koschmieder opacity past which nothing is seen
+const OPAQUE = 0.9; // Koschmieder opacity past which nothing is seen, except a 탄착:
+const BURST_OPAQUE = 0.94; // its flash and smoke carry further through haze (#279),
+const DENSE_FOG_M = 2500; // but not at this visibility or below
 const LOS_AT = 0.85; // the sight line must reach this fraction of the target's height
 const HEIGHT: Record<Member['kind'], number> = { man: 1.7, veh: 2.3, tube: 1.0 };
 const PRONE_M = 0.45;
@@ -41,10 +43,10 @@ export function updateVisibility(s: SimState, t: TerrainData, w: Weather, all: b
   const eye = { x: s.op.x, y: s.op.y, z: heightAt(t, s.op.x, s.op.y) + EYE_HEIGHT };
   const sigma = 3.912 / w.visibilityM;
   const minMil = s.bino ? DET_MIL.bino : DET_MIL.eye;
-  const visOf = (x: number, y: number, size: number, topZ: number): boolean => {
+  const visOf = (x: number, y: number, size: number, topZ: number, opaque = OPAQUE): boolean => {
     const d = Math.sqrt((x - eye.x) * (x - eye.x) + (y - eye.y) * (y - eye.y));
     if (d < 5) return false;
-    if (1 - exp(-sigma * d) > OPAQUE) return false;
+    if (1 - exp(-sigma * d) > opaque) return false;
     if ((size / d) * 1000 < minMil) return false;
     return lineOfSight(t, eye, { x, y, z: topZ });
   };
@@ -67,6 +69,6 @@ export function updateVisibility(s: SimState, t: TerrainData, w: Weather, all: b
   for (const e of s.effects) {
     if (!all && e.tick !== s.tick) continue;
     const d = signalDetect(e, s.tick);
-    e.vis = visOf(e.x, e.y, d.size, d.top);
+    e.vis = visOf(e.x, e.y, d.size, d.top, e.kind === 'burst' && w.visibilityM > DENSE_FOG_M ? BURST_OPAQUE : OPAQUE);
   }
 }
