@@ -105,7 +105,7 @@ function srcImports(name) {
 }
 
 export default defineConfig(
-  { ignores: ['dist/', 'dist-real/', 'api/_lib/', 'node_modules/', 'test-results/', 'playwright-report/'] },
+  { ignores: ['dist/', 'dist-real/', 'api/_lib/', 'node_modules/', 'test-results/', 'playwright-report/', '.agent-reports/'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   ...srcImports('*'),
