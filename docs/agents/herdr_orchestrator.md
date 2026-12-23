@@ -59,14 +59,16 @@ Follow the official herdr skill for general practices such as focus, targeting, 
 
 ```bash
 # 1) First order in a task group: create worktree (if writer) and open the group tab in workspace w5
-git worktree add -b jev/<task>-<slug> "$HOME/.herdr/worktrees/observer/jev/<task>-<slug>" main
+impl_dir="$HOME/.herdr/worktrees/observer/jev/<task>-<slug>"
+git worktree add -b jev/<task>-<slug> "$impl_dir" main
 tab=$(herdr tab create --workspace w5 --cwd "$impl_dir" --label "<task> <short title>" --no-focus)
 impl_pane=$(printf '%s\n' "$tab" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['root_pane']['pane_id'])")
 # impl_harness and impl_flags hold the implementer's resolved settings; see "Roles and models"
 herdr agent start impl --kind "$impl_harness" --pane "$impl_pane" -- "${impl_flags[@]}"
 
 # 2) Later order in the same group (e.g. detached review worktree): split inside the group tab
-git worktree add --detach "$HOME/.herdr/worktrees/observer/<order_id>" "<commit>"
+review_dir="$HOME/.herdr/worktrees/observer/<order_id>"
+git worktree add --detach "$review_dir" "<commit>"
 (cd "$review_dir" && npm ci --no-audit --no-fund)
 split=$(herdr pane split "$impl_pane" --direction right --cwd "$review_dir" --no-focus)
 review_pane=$(printf '%s\n' "$split" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['pane']['pane_id'])")
@@ -87,7 +89,7 @@ git worktree remove "$review_dir"
 
 - **`claude`**: Launch with `--dangerously-skip-permissions`. Claude Code reports `done` to Herdr while background shell tasks are still running; verify completion by checking the report file and waiting with `herdr pane wait-output` for the final status token.
 - **`codex`**: Launch with `--dangerously-bypass-approvals-and-sandbox`. If the `Hooks need review` prompt appears on startup, send `esc` (`herdr agent send-keys <name> esc`) before prompting.
-- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --source visible --regex '<final token>|Allow access|needs you|Yes, allow'` (omitting that token from the prompt text), and confirm the report file exists. The other patterns catch permission prompts (a detached worktree's `.git`, a report path outside the worktree) before the timeout; answer the prompt, then wait again.
+- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --source visible --regex '<final token>|Allow access|needs you|Yes, allow'` (omitting that token from the prompt text), and confirm the report file exists. The other patterns catch permission prompts (a detached worktree's `.git`, a report path outside the worktree) before the timeout; read the visible screen, ask the user before approving permissions or scope (see "Waiting and uncertain states"), and wait again once resumed.
 - **WSL Playwright & `engines`**: Run targeted Playwright specs locally with `--project=chromium --workers=1` to avoid WSL load contention. Leave `npm run test:engines` WebKit and the full E2E shard matrix to CI (this WSL host lacks WebKit system libraries). Keep local worktrees on ext4 (`~/.herdr/worktrees/observer/...`) and run `npm ci` inside each worktree.
 
 ## Waiting and uncertain states
