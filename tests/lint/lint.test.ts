@@ -240,6 +240,11 @@ describe('린트', () => {
     expect(await rulesFor('src/ui/__probe__.tsx', 'export const X = ({ s }: { s: string }) => <b>{s}</b>;')).toEqual([]);
   });
 
+  test('린트: .agent-reports/는 검사하지 않는다', async () => {
+    expect(await eslint.isPathIgnored('.agent-reports/tmp/probe.mjs')).toBe(true);
+    for (const file of ['src/sim/__probe__.ts', 'tests/lint/lint.test.ts']) expect(await eslint.isPathIgnored(file), file).toBe(false);
+  });
+
   test('린트: VITE_ 변수는 셋', () => {
     // The matcher itself.
     expect(otherEnvReads('selectBackend(import.meta.env.VITE_OBSERVER_BACKEND); // VITE_OBSERVER_BACKEND')).toEqual([]);
