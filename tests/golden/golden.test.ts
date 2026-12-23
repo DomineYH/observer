@@ -21,13 +21,13 @@ const COMBAT_FILE = '8-combat.json';
 // M3 keeps these seven as they are (#126): name → SHA-256 of the file parsed and written again (values count, line
 // endings and indentation do not). A SIM_VERSION rise after the M3 gate rewrites this table in the same PR.
 const LOCKED: Record<string, string> = {
-  '0-empty.json': '38039a20051b389b2461ffbbc309b5e0faf0e2be0d181ea30a4c8eb5cac2a0f3',
-  '1-grid-eom.json': '7b233b36cd280d2812e29dfe4e91137266ee1f703473fcf3c30a3887ca4c5b06',
-  '2-polar-move.json': '6f4923dced5be4acf04a0228502c2120dbdac97e86aeac2bbbc842e5a3ff7ef7',
-  '3-time-limit.json': '3236599cd8d8d816a5ca5b5c1a5a5b4101f9151e163c9a2ba66f52cfd48a9c0c',
-  '4-desktop-play.json': 'df01781ffa925cdef8a8382fc10f5de2dac4d0e320634260cddae444b40a247a',
-  '5-real-laser-move.json': '4203b07992ed75b7ab01c0c20377bf0c29e9f00ccb6b609219f683351870fa88',
-  '6-real-play.json': '3d40b282ccc41ef176d123c2284de5dd82183f4debb15cba1582f862bcc213a9',
+  '0-empty.json': 'ed1db1a788dd187e53892f7080c0075493499a0548528ae28782ef3814a277d0',
+  '1-grid-eom.json': 'e97699e1821f2dfcac297ab838d461483ebec6381181740a2b57c2606706e010',
+  '2-polar-move.json': '25eb3550dea24560239e295c928dc291ed3b29eb2d8ddfc5339fa594c42f1d8e',
+  '3-time-limit.json': 'e5ae4f2e4648d3d3fbcc522893d7206ad6d5dc6a5797167d5029c5dc900a0130',
+  '4-desktop-play.json': 'e27ffa463c3106982817e5c69de1457d4d9b0915025cb88503d8937e87a0ee73',
+  '5-real-laser-move.json': '815549355022ff84f51408c6440f5b4e70f57d3bde4a72987aba01804479b82a',
+  '6-real-play.json': 'e12a510a5ac514f6dd775d52f2e87fd28da333cf74b056c890bc56d136faaf5a',
 };
 
 describe('골든', () => {
@@ -402,7 +402,11 @@ describe('골든', () => {
     const mock = { id: 'mock', version: 1 };
     const now: Versions = { simVersion: SIM_VERSION, terrain: mock, scenario: { id: BASE_SCENARIO.id, version: BASE_SCENARIO.version }, guns: { id: 'base', version: 1 } };
     const mocks = SCRIPTS.filter((s) => !s.replay.terrain);
-    for (const { file, replay: d } of mocks) expect(currentHeader(d, { ...now, guns: d.guns, combat: d.combatDataVersion }), file).toEqual(d); // versions unchanged: as is
+    for (const { file, replay: d } of mocks) {
+      expect(currentHeader(d, headerVersions(d)), file).toEqual(d); // versions unchanged: as is
+      // At the code's versions only simVersion can move: ④ pins the one it was recorded at.
+      expect(currentHeader(d, { ...now, guns: d.guns, combat: d.combatDataVersion }), file).toEqual({ ...d, simVersion: SIM_VERSION });
+    }
     // A version rise: ④ pins simVersion 17 and base@1, every mock script leaves terrain out (mock).
     const risen: Versions = { simVersion: 99, terrain: mock, scenario: { id: 'base', version: 9 }, guns: { id: 'base', version: 1 } };
     for (const { file, replay: d } of mocks) {
