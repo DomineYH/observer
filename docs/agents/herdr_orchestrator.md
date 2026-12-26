@@ -23,9 +23,9 @@ Release resources created for this task when they are no longer needed. Preserve
 | Role | Routing role | Write access | Deliverable |
 | --- | --- | --- | --- |
 | Implementation | implementer | Own worktree only | Commit, test results, `impl.md` |
-| Review | task-verifier | None (report file only) | `review.md` |
+| Review | task-verifier | None (report file only) | `.routing/evidence/<order_id>.json` |
 | E2E testing | tester | None (report file and screenshots only) | `e2e.md`, `screenshots/` |
-| External research | researcher | None (report file only) | `research-<topic>.md` (cite sources for every claim) |
+| External research | researcher | None (report file only) | `.routing/evidence/<order_id>.json` (cite sources for every claim) |
 
 Harness, model and effort come from `.routing/models.json`, which holds the repository defaults. Resolve them per role with `python3 .routing/resolve_models.py --role <routing role>`. If the request or work order overrides a role's settings, write those overrides to a file and add `--overrides <file>`; overrides take precedence (MODEL-1). Start the worker with the resolved harness as `--kind`, and pass only the resolved model and effort after `--`. Leave out a flag whose value is unresolved. If the resolver exits non-zero or reports BLOCKED, do not start the worker; fix the settings or ask the user. Flag forms by harness:
 
@@ -47,7 +47,7 @@ Harness, model and effort come from `.routing/models.json`, which holds the repo
 
 ## Report file rules
 
-- The report root is `.agent-reports` in the integration checkout. Set it once at the start: `REPORTS="$(git rev-parse --show-toplevel)/.agent-reports"`. Place all worker reports under `$REPORTS/<task>/` and give absolute paths in instructions.
+- The report root is `.agent-reports` in the integration checkout. Set it once at the start: `REPORTS="$(git rev-parse --show-toplevel)/.agent-reports"`. Place work orders, `impl.md`, `e2e.md` and screenshots under `$REPORTS/<task>/`. Review, consultation and evidence (inspector, researcher) reports go to `.routing/evidence/<order_id>.json` in the integration checkout (`ORDER-7`, `ORDER-10`). Give absolute paths in instructions.
 - Run the coordinator in the integration checkout (main checkout). This makes `git rev-parse --show-toplevel` point to the report root shared by all workers. Running in a worktree points to that worktree and splits the report root.
 - Do not commit `.agent-reports/`. Add it to the repository's `.gitignore` or `.git/info/exclude` (shared by all worktrees).
 - Keep each worker's final on-screen response short: absolute report path, one-line result (PASS/FAIL or Blocking count), verified commit, and unresolved issues.
@@ -87,10 +87,10 @@ git worktree remove "$review_dir"
 
 ## Harness startup, waiting, and WSL notes
 
-- **`claude`**: Launch with `--dangerously-skip-permissions`. Claude Code reports `done` to Herdr while background shell tasks are still running; verify completion by checking the report file and waiting with `herdr pane wait-output` for the final status token.
-- **`codex`**: Launch with `--dangerously-bypass-approvals-and-sandbox`. If the `Hooks need review` prompt appears on startup, send `esc` (`herdr agent send-keys <name> esc`) before prompting.
-- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --source visible --regex '<final token>|Allow access|needs you|Yes, allow'` (omitting that token from the prompt text), and confirm the report file exists. The other patterns catch permission prompts (a detached worktree's `.git`, a report path outside the worktree) before the timeout; read the visible screen, ask the user before approving permissions or scope (see "Waiting and uncertain states"), and wait again once resumed.
-- **WSL Playwright & `engines`**: Run targeted Playwright specs locally with `--project=chromium --workers=1` to avoid WSL load contention. Leave `npm run test:engines` WebKit and the full E2E shard matrix to CI (this WSL host lacks WebKit system libraries). Keep local worktrees on ext4 (`~/.herdr/worktrees/observer/...`) and run `npm ci` inside each worktree.
+- **`claude`**: Launch with `--dangerously-skip-permissions`. Claude Code reports `done` to Herdr while background shell tasks are still running; verify completion by checking the report file and waiting with `herdr pane wait-output` for the final status token. If `herdr agent prompt --wait` returns `agent_prompt_stalled` right after `agent start`, read the `visible` screen first; if the prompt is already in the `❯` input box, submit it with `herdr agent send-keys <name> enter` instead of resending.
+- **`codex`**: Launch with `--dangerously-bypass-approvals-and-sandbox`. Close any startup modal (`Hooks need review`, Codex Recap, etc.) with `esc` (`herdr agent send-keys <name> esc`) before prompting.
+- **`agy`**: Use default `auto` mode (no bypass flag). On a new worktree, press `enter` on the trust prompt, then confirm a ready marker (`? for shortcuts` / `Auto mode:`) before prompting; press `esc` to close `Agent View` or dismiss model banners. Because Herdr can report `agy` as `idle`/`done` while it is still working, send `herdr agent prompt` without `--wait`, confirm activity with `herdr agent read --source visible`, wait with `herdr pane wait-output <pane> --source visible --regex '<final token>|Allow access|needs you|Yes, allow'` (omitting that token from the prompt text), and confirm the report file exists. The other patterns catch permission prompts (a detached worktree's `.git`, a report path outside the worktree) before the timeout; read the visible screen, ask the user before approving permissions or scope (see "Waiting and uncertain states"), and wait again once resumed.
+- **WSL Playwright & `engines`**: Run targeted Playwright specs locally with `--project=chromium --workers=1` to avoid WSL load contention. The whole of `tests/smoke/smoke.spec.ts` is 12 scenarios (~11–12 min at `--workers=1`), so for a single screen or feature change filter with `-g "<test title>"` (e.g. `tests/smoke/smoke.spec.ts -g "관측소"`) and leave the full matrix to CI. Leave `npm run test:engines` WebKit and the full E2E shard matrix to CI (this WSL host lacks WebKit system libraries). Keep local worktrees on ext4 (`~/.herdr/worktrees/observer/...`) and run `npm ci` inside each worktree.
 
 ## Waiting and uncertain states
 
@@ -114,7 +114,8 @@ herdr pane run "$ci_pane" "gh pr checks <N> --watch; echo CI_EXIT:\$?"
 herdr pane wait-output "$ci_pane" --regex 'CI_EXIT:[0-9]+' --timeout 540000    # Wait again on timeout
 ```
 
-- The user performs the merge.
+- Merge only after the user explicitly approves it (`AUTH-4`). This repository has a single owner and `enforce_admins=false`, so GitHub self-approval is impossible: once all required CI checks pass, review is done and the user approves the merge, run `gh pr merge <N> --merge --admin`. Do not delete the remote branch without separate approval.
+- If the user asks for another re-review (`review-r2`) after the group tab has closed, do not add a second tab to `role_work_items` in `.routing/tasks/<task_id>.json` (`ORDER-12`: one tab per task); record it in `coordinator_decisions`.
 
 ## Final report
 
