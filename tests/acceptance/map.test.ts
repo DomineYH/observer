@@ -30,7 +30,7 @@ function recorder() {
   const closed = new Set<Path>(); // paths closed with closePath()
   const filled = new Set<Path>(); // paths filled with fill()
   // Every stroke and text in drawing order, with the style it was drawn in.
-  type Word = { op: 'fillText' | 'strokeText'; text: string; x: number; y: number; font: string; style: string; width: number };
+  type Word = { op: 'fillText' | 'strokeText'; text: string; x: number; y: number; font: string; style: string; width: number; align: CanvasTextAlign };
   const ops: ({ op: 'stroke'; path: Path; width: number; style: string } | Word)[] = [];
   const words: Word[] = []; // the text ops alone
   const word = (w: Word) => void (ops.push(w), words.push(w));
@@ -55,10 +55,10 @@ function recorder() {
       if (dashed) dashes.push(path);
     },
     fillText: (text, x, y) => {
-      word({ op: 'fillText', text, x, y, font: ctx.font, style: String(ctx.fillStyle), width: ctx.lineWidth });
+      word({ op: 'fillText', text, x, y, font: ctx.font, style: String(ctx.fillStyle), width: ctx.lineWidth, align: ctx.textAlign });
       texts.push({ text, x, y });
     },
-    strokeText: (text, x, y) => word({ op: 'strokeText', text, x, y, font: ctx.font, style: String(ctx.strokeStyle), width: ctx.lineWidth }),
+    strokeText: (text, x, y) => word({ op: 'strokeText', text, x, y, font: ctx.font, style: String(ctx.strokeStyle), width: ctx.lineWidth, align: ctx.textAlign }),
     setLineDash: (d) => void (dashed = [...d].length > 0),
     arc: (x, y) => void arcs.push([x, y]),
     fill: () => void filled.add(path),
@@ -216,6 +216,12 @@ describe('F-06', () => {
     expect(rects).toEqual(expect.arrayContaining([[210.5, 339, 14, 8], [250.5, 335, 14, 8], [290.5, 339, 14, 8]]));
     expect(strokes).toContainEqual([[0, 329.5], [512, 329.5]]);
     for (const label of ['NAI 1', 'NAI 2', 'NAI 3', 'OP 갈매기']) expect(texts.map((x) => x.text)).toContain(label);
+    // The 전선 caption ends inside the right edge whatever the font's width; the labels around it still start at x (#292).
+    const marked = draw(t, FULL_VIEW, { ...marks, scenario: TEST_PLACEMENT.scenario, mode: 'training', knownOp: { x: 5000, y: 1800 } }).words;
+    const caption = marked.find((w) => w.text === '아군 전선 — 이북은 발각·피격 위험')!;
+    expect(caption.align).toBe('right');
+    expect(caption.x).toBeLessThanOrEqual(MAP_PX - 4);
+    for (const label of ['NAI 1', 'OP 갈매기', '예비 1', '예비 2', '기러기가 아는 위치']) expect(marked.find((w) => w.text === label)?.align, label).toBe('start');
     // Aiming east turns the line of sight east.
     const e = draw(t, FULL_VIEW, { ...marks, az: 16000 });
     expect(e.strokes.some((p) => p.length === 2 && p[0]![0] === 256 && p[0]![1] === 422 && Math.abs(p[1]![0] - 606) < 1e-9 && Math.abs(p[1]![1] - 422) < 1e-9)).toBe(true);
