@@ -346,7 +346,9 @@ function drawMarks(c: MapContext, m: MapMarks, k: number, mx: (x: number) => num
   c.stroke();
   c.setLineDash([]);
   c.fillStyle = 'rgba(20,40,110,.9)';
-  c.fillText('아군 전선 — 이북은 발각·피격 위험', W - 176, fy - 4);
+  c.textAlign = 'right'; // anchored at its end: its width depends on the player's font (#292)
+  c.fillText('아군 전선 — 이북은 발각·피격 위험', W - 4, fy - 4);
+  c.textAlign = 'start';
   // 관측 시야 부채꼴 and the line of sight
   const ox = mx(m.op.x);
   const oy = my(m.op.y);
