@@ -58,6 +58,8 @@ class Decision(unittest.TestCase):
         self.assertEqual((r["workflow_id"], r["mode"], r["testing_mode"], r["task_type"]),
                          ("standard", "delivery", "test_with_change", "feature"))
         self.assertEqual(self.decide(answers(work_mode="exploration"))["workflow_id"], "exploration")
+        for result in (r, call_jev.evaluate_decision(None, {}, POLICY)):
+            self.assertIs(result["ver3_guards_evaluated"], False)
 
     def test_cls1_invalid_response(self):
         def broken(qid, value):
@@ -116,6 +118,8 @@ class Decision(unittest.TestCase):
             for weak in (choice(qid, pick, prob=0.79), choice(qid, pick, conf=0.69)):
                 r = self.decide(answers(**{qid: weak}))
                 self.check(r, "NEEDS_CONTEXT", "standard", "CLS-4")
+            at_min = choice(qid, pick, prob=0.8, conf=0.7)
+            self.check(self.decide(answers(**{qid: at_min})), "READY_FOR_PREFLIGHT", "standard")
         r = self.decide(answers(task_type=choice("task_type", "mixed", conf=0.5)))
         self.assertNotIn("CLS-8", r["decision_rule_ids"])
 
@@ -133,6 +137,7 @@ class Decision(unittest.TestCase):
         self.assertEqual((r["mode"], r["workflow_id"]), ("emergency", "emergency"))
 
     def test_cls7_context(self):
+        self.check(self.decide(answers(needs_context=0.2)), "READY_FOR_PREFLIGHT", "standard")
         self.check(self.decide(answers(needs_context=0.21)), "NEEDS_CONTEXT", "standard", "CLS-7")
         self.check(self.decide(flags={"needs_context": True}), "NEEDS_CONTEXT", "standard", "CLS-7")
         r = self.decide(answers(task_type="analysis"))
@@ -183,7 +188,7 @@ class Cli(unittest.TestCase):
 
     def test_bad_input_exits_2(self):
         for state in ({"context": {}}, {"task": "t", "context": {"verified_flags": {"typo": True}}},
-                      {"task": f"leak {KEY}"}):
+                      {"task": f"leak {KEY}"}, {"task": 123}, {"task": []}, {"task": ["t"]}, {"task": "  "}):
             self.assertEqual(self.run_main(["--dry-run", "--json"], state)[0], 2, state)
 
     def test_call_saves_decision_without_key(self):

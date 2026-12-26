@@ -84,7 +84,8 @@ def _check_trusted(trusted_flags, inherited_risk_floor, policy):
 def evaluate_decision(answers, trusted_flags, policy, inherited_risk_floor=None):
     _check_trusted(trusted_flags, inherited_risk_floor, policy)
     out = {"status": "BLOCKED", "risk": None, "provisional_risk": False, "task_type": None, "mode": None,
-           "testing_mode": None, "workflow_id": None, "decision_rule_ids": ["CLS-1"], "reasons": []}
+           "testing_mode": None, "workflow_id": None, "decision_rule_ids": ["CLS-1"], "reasons": [],
+           "ver3_guards_evaluated": False}
     questions = policy["jev"]["questions"]
     errors = _response_errors(answers, questions)
     if errors:
@@ -211,7 +212,7 @@ def main(argv=None):
     policy, models = load_routing_config(Path(__file__).resolve().parent)
     try:
         state = _read_json(a.state) if a.state else {"task": "dry-run smoke check", "context": {}}
-        if not isinstance(state, dict) or not str(state.get("task") or "").strip():
+        if not isinstance(state, dict) or not isinstance(state.get("task"), str) or not state["task"].strip():
             raise ValueError('state must be an object with a non-empty "task"')
         if a.trusted_flags:
             flags = _read_json(a.trusted_flags)
