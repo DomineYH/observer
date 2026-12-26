@@ -11,6 +11,8 @@ Host role, precedence, Herdr-pane launch and waiting rules are in the task-routi
 
 - Set each role's resolved harness/model/effort explicitly at launch; omit them when unset. Start the
   `opencode` harness in its TUI environment.
+- No push, PR, merge, deploy, publishing, or sending data outside the project without explicit
+  authorization (AUTH-4).
 
 ### Notes
 - Pane/worktree mechanics, harness startup/waiting, consolidation and the closing report: `docs/agents/herdr_orchestrator.md`
