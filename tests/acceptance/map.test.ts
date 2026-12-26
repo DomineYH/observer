@@ -324,6 +324,7 @@ describe('F-06', () => {
     const label = s.texts.find((x) => x.text === `T1 ${mils}`)!;
     expect(label.x).toBeCloseTo(16 + Math.sin(bearing) * 90 + 4, 2); // 1.8 km along the line
     expect(label.y).toBeCloseTo(496 - Math.cos(bearing) * 90, 2);
+    expect(s.words.find((w) => w.text === label.text)!.align).toBe('start'); // drawn after the right-aligned 전선 caption (#292)
     const near = (x: number, y: number) => Math.hypot(x - p.x * 0.05, y - (512 - p.y * 0.05)) < 12;
     expect(s.arcs.filter(([x, y]) => near(x, y))).toEqual([]);
     expect(s.texts.filter((x) => near(x.x, x.y))).toEqual([]);
