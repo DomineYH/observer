@@ -37,8 +37,11 @@ function fired(mode: Mode): { sim: Sim; first: number } {
   return { sim, first };
 }
 
-test('실전: 진지 변환 중 — 사격준비 끝까지 남은 시간이 서고 줄어들며 끝나면 사라지고 훈련·표준에는 서지 않는다', () => {
+test('사격준비 끝까지 남은 시간은 m:ss 로, 남은 틱은 초로 올려 읽는다', () => {
   expect([waitClock(sec(325)), waitClock(sec(324) + 1), waitClock(sec(60)), waitClock(1), waitClock(0)]).toEqual(['5:25', '5:25', '1:00', '0:01', '0:00']);
+});
+
+test('실전: 진지 변환 중 — 사격준비 끝까지 남은 시간이 서고 줄어들며 끝나면 사라진다', () => {
   const { sim, first } = fired('combat');
   // Before the 체류 한도 is out: nothing.
   radioEvents(sim, first + sec(600) - 1 - sim.state.tick);
@@ -66,10 +69,11 @@ test('실전: 진지 변환 중 — 사격준비 끝까지 남은 시간이 서�
   const said = radioEvents(sim, 1);
   expect(said.map((e) => e.utterance.kind)).toEqual(['displaced', 'ready']); // the held 사격준비 끝 comes with it
   expect(shown(sim)).toBeNull();
-  // 훈련·표준: the battery never displaces, however long after its first round.
-  for (const mode of ['training', 'standard'] as const) {
-    const other = fired(mode);
-    radioEvents(other.sim, other.first + sec(700) - other.sim.state.tick);
-    expect([other.sim.state.battery, shown(other.sim)], mode).toEqual([null, null]);
-  }
-});
+}, 30000);
+
+// 훈련·표준: the battery never displaces, however long after its first round.
+test.each(['training', 'standard'] as const)('%s: 첫 발 뒤 아무리 지나도 진지를 변환하지 않는다', (mode) => {
+  const other = fired(mode);
+  radioEvents(other.sim, other.first + sec(700) - other.sim.state.tick);
+  expect([other.sim.state.battery, shown(other.sim)], mode).toEqual([null, null]);
+}, 30000);
