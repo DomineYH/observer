@@ -11,16 +11,6 @@ Host role, precedence, Herdr-pane launch and waiting rules are in the task-routi
 
 - Set each role's resolved harness/model/effort explicitly at launch; omit them when unset. Start the
   `opencode` harness in its TUI environment.
-- Workers are slower and less capable than you: the work order **is** the instruction. Send the order,
-  the relevant verification-plan entries and shared constraints — not the full policy, not this prompt
-  (ORDER-2, ENF-7). Required fields and defaults: `templates.work_order`, `evidence_orders.order_defaults`.
-- The number of workers a workflow needs is set by the policy (standard/high: implementer + an independent
-  task-verifier; WF-1, WF-3). "One worker if one can do it" applies to implementation work only (WF-2).
-- Independent review runs in a session that did not author or advocate the change; a different model is
-  preferred, not sufficient (ROLE-7). Never reuse a worker pane to review its own output.
-- Research and review workers are read-only on the target; their only write is the report path named in
-  their order (ORDER-7, ENF-4).
-- While waiting on a worker you may answer worker questions and issue read-only orders; nothing else (ORDER-8).
 - No push, PR, merge, deploy, publishing, or sending data outside the project without explicit
   authorization (AUTH-4).
 
