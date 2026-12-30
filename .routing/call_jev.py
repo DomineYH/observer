@@ -189,11 +189,11 @@ def call_router(payload, models, timeout=60):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = json.load(resp)
+    # external text (error body, exception message, path) is never printed: it can carry the key in escaped form
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace").replace(key, "***")[:500]
-        raise RuntimeError(f"router HTTP {e.code}: {detail}") from None
+        raise RuntimeError(f"router HTTP {e.code}") from None
     except (OSError, ValueError, http.client.HTTPException) as e:
-        raise RuntimeError(f"router call failed: {str(e).replace(key, '***')}") from None
+        raise RuntimeError(f"router call failed ({type(e).__name__})") from None
     if not isinstance(body, dict):
         raise RuntimeError("router response is not a JSON object")
     if _contains_key(body, key):
@@ -201,8 +201,12 @@ def call_router(payload, models, timeout=60):
     return body
 
 
-def _read_json(path):
-    return json.loads(sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8"))
+def _read_json(path, arg):
+    try:
+        text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    except OSError as e:
+        raise ValueError(f"cannot read {arg}: {e.strerror or type(e).__name__}") from None
+    return json.loads(text)  # JSONDecodeError's message has the position, not the document
 
 
 def main(argv=None):
@@ -221,16 +225,19 @@ def main(argv=None):
     key = _api_key(models)
 
     def fail(code, error):
-        message = str(error).replace(key, "***") if key else error
+        message = str(error)
+        if key:  # second line of defence: escaped forms first, then the raw key
+            for form in (json.dumps(key, ensure_ascii=False)[1:-1], repr(key)[1:-1], key):
+                message = message.replace(form, "***")
         print(f"ERROR: {message}", file=sys.stderr)
         return code
 
     try:
-        state = _read_json(a.state) if a.state else {"task": "dry-run smoke check", "context": {}}
+        state = _read_json(a.state, "--state") if a.state else {"task": "dry-run smoke check", "context": {}}
         if not isinstance(state, dict) or not isinstance(state.get("task"), str) or not state["task"].strip():
             raise ValueError('state must be an object with a non-empty "task"')
         if a.trusted_flags:
-            flags = _read_json(a.trusted_flags)
+            flags = _read_json(a.trusted_flags, "--trusted-flags")
         else:
             context = state.get("context")
             flags = context.get("verified_flags") if isinstance(context, dict) else None
@@ -277,7 +284,7 @@ def main(argv=None):
             # the call is already spent: keep the result on stdout
             if not a.json:
                 print(text)
-            return fail(1, f"cannot write {a.output}: {e}")
+            return fail(1, f"cannot write --output: {e.strerror or type(e).__name__}")
     return 1 if result.get("status") == "BLOCKED" else 0
 
 

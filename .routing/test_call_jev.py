@@ -19,6 +19,7 @@ import call_jev  # noqa: E402
 POLICY, MODELS = call_jev.load_routing_config(HERE)
 QUESTIONS = POLICY["jev"]["questions"]
 KEY = "sk-test-SECRET123"
+QUOTED = 'sk-a"b\\c'  # repr and JSON both escape it
 
 
 def choice(qid, pick, prob=1.0, conf=1.0):
@@ -178,7 +179,9 @@ class Cli(unittest.TestCase):
                     mock.patch("urllib.request.urlopen", urlopen or mock.Mock(side_effect=AssertionError("network"))), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = call_jev.main(argv)
-        self.assertNotIn(KEY, out.getvalue() + err.getvalue())
+        for secret in filter(None, (KEY, key)):
+            for form in (secret, repr(secret)[1:-1], json.dumps(secret, ensure_ascii=False)[1:-1]):
+                self.assertNotIn(form, out.getvalue() + err.getvalue())
         return code, out.getvalue(), err.getvalue()
 
     def test_payload_and_digest(self):
@@ -205,14 +208,35 @@ class Cli(unittest.TestCase):
         code, _, err = self.run_main(["--dry-run", "--json"], state)
         self.assertEqual(code, 2)
         self.assertIn("SAFE-3", err)
-        # an exception that quotes the key is redacted
-        code, _, err = self.run_main(["--dry-run", "--trusted-flags", str(HERE / "no-such-dir" / KEY)])
+        # JSON escaping must not hide the key from the check
+        code, out, err = self.run_main(["--dry-run", "--json"], {"task": QUOTED}, key=QUOTED)
+        self.assertEqual((code, out), (2, ""), err)
+
+    def test_paths_and_error_bodies_are_never_printed(self):
+        missing = str(HERE / "no-such-dir" / QUOTED)
+        code, _, err = self.run_main(["--dry-run", "--trusted-flags", missing], key=QUOTED)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read --trusted-flags", err)
+        self.assertNotIn("no-such-dir", err)
+
+        body = io.BytesIO(json.dumps({"token": QUOTED}).encode())
+        failure = urllib.error.HTTPError("u", 401, "no", {}, body)
+        code, _, err = self.run_main([], {"task": "t"}, key=QUOTED, urlopen=mock.Mock(side_effect=failure))
+        self.assertEqual(code, 1)
+        self.assertIn("HTTP 401", err)
+
+        urlopen = mock.Mock(return_value=io.BytesIO(json.dumps({"answers": answers()}).encode()))
+        code, _, err = self.run_main(["--output", missing], {"task": "t"}, key=QUOTED, urlopen=urlopen)
+        self.assertEqual(code, 1)
+        self.assertIn("cannot write --output", err)
+        self.assertNotIn("no-such-dir", err)
+
+    def test_an_error_quoting_the_key_is_masked(self):
+        leak = ValueError(f"{QUOTED} {QUOTED!r} {json.dumps(QUOTED)}")
+        with mock.patch.object(call_jev, "_check_trusted", side_effect=leak):
+            code, _, err = self.run_main(["--dry-run"], key=QUOTED)
         self.assertEqual(code, 2)
         self.assertIn("***", err)
-        # JSON escaping must not hide the key from the check
-        quoted = 'sk-a"b\\c'
-        code, out, err = self.run_main(["--dry-run", "--json"], {"task": quoted}, key=quoted)
-        self.assertEqual((code, out), (2, ""), err)
 
     def test_response_reflecting_the_key_is_rejected(self):
         for body in ({"model": KEY, "answers": answers()}, {"answers": answers(), "usage": {KEY: 1}}):
@@ -252,10 +276,11 @@ class Cli(unittest.TestCase):
 
     def test_router_failures_never_show_the_key(self):
         echo = urllib.error.HTTPError("u", 401, "no", {}, io.BytesIO(f"bad token {KEY}".encode()))
-        for failure in (echo, urllib.error.URLError(f"down {KEY}"), http.client.BadStatusLine(f"bad {KEY}")):
+        for failure, shown in ((echo, "HTTP 401"), (urllib.error.URLError(f"down {KEY}"), "URLError"),
+                               (http.client.BadStatusLine(f"bad {KEY}"), "BadStatusLine")):
             code, _, err = self.run_main([], {"task": "t"}, urlopen=mock.Mock(side_effect=failure))
             self.assertEqual(code, 1)
-            self.assertIn("***", err)
+            self.assertIn(shown, err)
         self.assertEqual(self.run_main([], {"task": "t"}, key=None)[0], 1)
         self.assertEqual(self.run_main([], {"task": "t"}, key=f"{KEY}\nx")[0], 1)
 
