@@ -286,8 +286,8 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   expect(await page.evaluate(() => (window as unknown as Record<string, boolean>).__tutorialNoReload)).toBe(true);
 });
 
-test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 드래그·1밀 조준이 그대로 듣는다', async ({ page }) => {
-  test.setTimeout(90_000);
+/** Opens the tutorial at step 3 (표적 식별), once the view has scrolled clear of the sticky bar. */
+async function toIdentifyStep(page: Page) {
   await page.goto('/?tutorial=1');
   const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
   const overlay = page.locator('svg[data-tutorial-overlay="true"]');
@@ -302,6 +302,12 @@ test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 �
     const [vb, bb] = await Promise.all([view.boundingBox(), bar.boundingBox()]);
     return vb && bb ? vb.y - (bb.y + bb.height) : -999;
   }, { timeout: 5_000 }).toBeGreaterThanOrEqual(-1);
+  return { bar, overlay, view };
+}
+
+test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 드래그·1밀 조준이 그대로 듣는다', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { bar, overlay, view } = await toIdentifyStep(page);
 
   const drag = async (from: { x: number; y: number }, dx: number) => {
     await page.mouse.move(from.x, from.y);
@@ -343,6 +349,106 @@ test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 �
   await expect(label).toHaveText('표적은 오른쪽 ▶');
   await page.getByRole('button', { name: '오른쪽 1밀' }).click();
   expect(await azimuth()).toBe((away + 1) % 6400);
+});
+
+test('스모크: 튜토리얼 3단계 화살표 — 관측 화면이 일부 가려져도 보이는 곳에 전문이 뜨고, 자리가 없으면 교관 띠가 방향을 말한다', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { bar, overlay, view } = await toIdentifyStep(page);
+  const arrow = overlay.locator('text');
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const height = () => page.evaluate(() => window.innerHeight);
+  /** The part of the view between the sticky bar and the window's bottom edge. */
+  const band = async () => {
+    const [v, b, h] = [await box(view), await box(bar), await height()];
+    return { x: v.x, right: v.x + v.width, top: Math.max(v.y, b.y + b.height), bottom: Math.min(v.y + v.height, h) };
+  };
+  const drag = async (dx: number, dy: number, from?: { x: number; y: number }) => {
+    const b = await band();
+    const at = from ?? { x: (b.x + b.right) / 2, y: (b.top + b.bottom) / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + dx, at.y + dy, { steps: 4 });
+    await page.mouse.up();
+    await nextFrames(page);
+  };
+  /** Scrolls until `px` of the view show under the bar (its top is covered). */
+  const coverTop = async (px: number) => {
+    const [v, b] = [await box(view), await box(bar)];
+    await page.evaluate((dy) => window.scrollBy(0, dy), v.y + v.height - px - (b.y + b.height));
+    await nextFrames(page);
+  };
+  /** Shortens the window until `px` of the view show above its bottom edge. */
+  const coverBottom = async (px: number) => {
+    const [v, b] = [await box(view), await box(bar)];
+    await page.setViewportSize({ width: 1280, height: Math.round(Math.max(v.y, b.y + b.height) + px) });
+    await nextFrames(page);
+  };
+  const uncover = async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await nextFrames(page);
+  };
+  const expectWhole = async (text: string) => {
+    await expect(arrow).toHaveText(text);
+    await expect(async () => {
+      const [t, b] = [await box(arrow), await band()];
+      expect(t.x).toBeGreaterThanOrEqual(b.x);
+      expect(t.x + t.width).toBeLessThanOrEqual(b.right);
+      expect(t.y).toBeGreaterThanOrEqual(b.top);
+      expect(t.y + t.height).toBeLessThanOrEqual(b.bottom);
+    }).toPass({ timeout: 3_000 });
+    await expect(bar).not.toContainText(text);
+    await expect(overlay).toHaveCSS('pointer-events', 'none');
+  };
+  const expectInBar = async (text: string) => {
+    await expect(arrow).toHaveCount(0);
+    await expect(bar).toContainText(text);
+  };
+  await uncover();
+  // Only 쌍안경 is narrow enough for the platoon to leave the view up or down (조준 stops at ±200 mils).
+  await page.getByRole('button', { name: '쌍안경' }).click();
+  const ring = overlay.locator('circle.tutorial-ring');
+  await expect(ring).toHaveCount(1, { timeout: 20_000 });
+  await centerViewOnRing(page, view, ring);
+
+  for (const { text, dx, dy } of [
+    { text: '▲ 표적은 위', dx: 0, dy: -100 },
+    { text: '▼ 표적은 아래', dx: 0, dy: 100 },
+    { text: '표적은 오른쪽 ▶', dx: 300, dy: 0 },
+    { text: '◀ 표적은 왼쪽', dx: -300, dy: 0 },
+  ]) {
+    let turns = 0;
+    for (; turns < 12 && !(await arrow.allTextContents()).includes(text); turns++) await drag(dx, dy);
+    await expectWhole(text);
+    for (const cover of [coverTop, coverBottom]) {
+      await cover(200);
+      await expectWhole(text);
+      await cover(16);
+      await expectInBar(text);
+      await uncover();
+      await expectWhole(text);
+    }
+    await coverTop(-40); // the view is wholly behind the bar
+    await expectInBar(text);
+    await uncover();
+
+    // A drag that starts on the moved arrow still turns the view: it brings the platoon back into sight.
+    await coverTop(200);
+    const t = await box(arrow);
+    const on = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
+    await drag(-dx, -dy, on);
+    await uncover();
+    for (let i = 1; i < turns; i++) await drag(-dx, -dy);
+    // In sight again: the ring alone, no direction left in the overlay or the bar.
+    await expect(ring).toHaveCount(1, { timeout: 20_000 });
+    await expect(arrow).toHaveText('적 보병');
+    await expect(bar).not.toContainText('표적은');
+    await expect(bar).not.toContainText('화면을 화살표 반대쪽으로');
+  }
+
+  const c = await circleCenter(ring);
+  await page.mouse.click(c.x, c.y);
+  await expect(bar).toContainText('튜토리얼 4/10');
 });
 
 test('스모크: 튜토리얼 좁은 화면 390×844 — 탭 강조 치환·지도 강조·비가림', async ({ page }) => {
