@@ -40,6 +40,7 @@ import { ScoreLogDialog } from '@ui/ScoreLog';
 import { TutorialBar } from '@ui/TutorialBar';
 import { TutorialEntry } from '@ui/TutorialEntry';
 import { TutorialOverlay } from '@ui/TutorialOverlay';
+import type { OffFovCue } from '@ui/tutorialOverlay';
 import { moveStarted, postNote, reportError, SKIPPED } from '@ui/post';
 import { battlefieldOf, loadTerrain, remote, selectBackend, servicesOf, voiceCreditsOf, voiceInputOf } from './backend';
 import { bootScreen } from './boot';
@@ -301,7 +302,7 @@ function App() {
   const [seenReset, setSeenReset] = useState(tutorialReset.count);
   const mapViewRef = useRef<MapView>(FULL_VIEW);
   const viewShownRef = useRef<{ geom: ViewGeometry; w: number } | null>(null);
-  const [offFov, setOffFov] = useState(false);
+  const [offFov, setOffFov] = useState<OffFovCue | null>(null);
   const tick = useSyncExternalStore(subscribe, () => game.sim.state.tick);
   // The simulation replaces these objects when they change, so their identity is a valid snapshot.
   const phase = useSyncExternalStore(subscribe, () => game.sim.state.phase);
@@ -343,7 +344,7 @@ function App() {
       setLastHit(r.lastHit);
     }
     setSpoken(null);
-    setOffFov(false);
+    setOffFov(null);
   }
   useEffect(() => {
     viewShownRef.current = null;
@@ -546,7 +547,7 @@ function App() {
   if (isTutorial && tutorialView) {
     return (
       <div className="tutorial-shell" data-ended={ended ? 'true' : undefined}>
-        <TutorialBar view={tutorialView} outOfView={offFov} onRestart={restartTutorial} onExit={tutorial.exit} />
+        <TutorialBar view={tutorialView} offFov={offFov} onRestart={restartTutorial} onExit={tutorial.exit} />
         <TutorialOverlay
           step={tutorialView.step}
           target={tutorialView.target}

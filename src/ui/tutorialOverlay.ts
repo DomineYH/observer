@@ -27,6 +27,13 @@ export type HighlightGeometry =
   | { kind: 'arrow'; dir: ArrowDir; canvasRect: ScreenRect; rect: ScreenRect; label: string; clip?: ScreenRect }
   | { kind: 'none' };
 
+/** Which way an off-FOV view point lies, and whether the instructor strip has to say it (no room for the arrow in what shows of the view). */
+export interface OffFovCue {
+  dir: ArrowDir;
+  label: string;
+  inBar: boolean;
+}
+
 /** The 적 보병 ring's point, and whether it is on a seen member (else the platoon's centre, nobody seen). */
 export type TargetWorld = Point & { seen: boolean };
 
@@ -114,7 +121,19 @@ export function scrollBoxOf(highlight: HighlightGeometry, fallback: ScreenRect, 
   return fallback;
 }
 
-/** Clips a resolved highlight to `clip` (e.g. a narrow scrollable pane); returns `none` when completely scrolled out of view. */
+/** The arrow's box at the `dir` edge of `area`, ARROW_MARGIN in while there is room. */
+function arrowRect(dir: ArrowDir, area: ScreenRect): ScreenRect {
+  const slackX = area.w - ARROW_W;
+  const slackY = area.h - ARROW_H;
+  const marginX = Math.min(ARROW_MARGIN, slackX);
+  const marginY = Math.min(ARROW_MARGIN, slackY);
+  const x = dir === 'left' ? marginX : dir === 'right' ? slackX - marginX : slackX / 2;
+  const y = dir === 'up' ? marginY : dir === 'down' ? slackY - marginY : slackY / 2;
+  return { x: area.x + x, y: area.y + y, w: ARROW_W, h: ARROW_H };
+}
+
+/** Clips a resolved highlight to `clip` (e.g. a narrow scrollable pane), moving an arrow into what shows of its canvas;
+ * returns `none` when completely scrolled out of view, or when an arrow has no room for its whole label. */
 export function clipHighlight(highlight: HighlightGeometry, clip: ScreenRect | null): HighlightGeometry {
   if (highlight.kind === 'none' || !clip) return highlight;
   if (highlight.kind === 'box') {
@@ -125,7 +144,14 @@ export function clipHighlight(highlight: HighlightGeometry, clip: ScreenRect | n
     const ringBox: ScreenRect = { x: highlight.cx - highlight.r, y: highlight.cy - highlight.r, w: highlight.r * 2, h: highlight.r * 2 };
     return intersectRect(ringBox, clip) ? { ...highlight, clip } : { kind: 'none' };
   }
-  return intersectRect(highlight.canvasRect, clip) ? { ...highlight, clip } : { kind: 'none' };
+  const visible = intersectRect(highlight.canvasRect, clip);
+  if (!visible || visible.w < ARROW_W || visible.h < ARROW_H) return { kind: 'none' };
+  return { ...highlight, rect: arrowRect(highlight.dir, visible), clip: visible };
+}
+
+/** The off-FOV cue of a resolved (`raw`) highlight and what is `shown` of it on screen; null while no arrow is due. */
+export function offFovCue(raw: HighlightGeometry, shown: HighlightGeometry): OffFovCue | null {
+  return raw.kind === 'arrow' ? { dir: raw.dir, label: raw.label, inBar: shown.kind !== 'arrow' } : null;
 }
 
 /** Shortest signed azimuth turn in mils ([-3200, 3200)) from current sight heading `h` to `world` from `eye`. */
@@ -197,29 +223,21 @@ export function resolveHighlight(target: TargetRef, inputs: ResolveInputs): High
 
   if (pr && pr.sx >= 0 && pr.sx <= shown.w) {
     const dir: 'up' | 'down' = pr.sy < 0 ? 'up' : 'down';
-    const rect: ScreenRect =
-      dir === 'up'
-        ? { x: canvas.x + canvas.w / 2 - ARROW_W / 2, y: canvas.y + ARROW_MARGIN, w: ARROW_W, h: ARROW_H }
-        : { x: canvas.x + canvas.w / 2 - ARROW_W / 2, y: canvas.y + canvas.h - ARROW_H - ARROW_MARGIN, w: ARROW_W, h: ARROW_H };
     return {
       kind: 'arrow',
       dir,
       canvasRect: canvas,
-      rect,
+      rect: arrowRect(dir, canvas),
       label: dir === 'up' ? `▲ ${subject} 위` : `▼ ${subject} 아래`,
     };
   }
 
   const dir = turnDirection(shown.geom.eye, shown.geom.h, targetEye);
-  const rect: ScreenRect =
-    dir === 'left'
-      ? { x: canvas.x + ARROW_MARGIN, y: canvas.y + canvas.h / 2 - ARROW_H / 2, w: ARROW_W, h: ARROW_H }
-      : { x: canvas.x + canvas.w - ARROW_W - ARROW_MARGIN, y: canvas.y + canvas.h / 2 - ARROW_H / 2, w: ARROW_W, h: ARROW_H };
   return {
     kind: 'arrow',
     dir,
     canvasRect: canvas,
-    rect,
+    rect: arrowRect(dir, canvas),
     label: dir === 'left' ? `◀ ${subject} 왼쪽` : `${subject} 오른쪽 ▶`,
   };
 }

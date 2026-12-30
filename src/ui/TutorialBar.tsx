@@ -1,6 +1,7 @@
 // Variant B sticky top cyan instructor strip (#228, #236): stays in document flow at the top of the viewport,
 // never overlaps controls or steals focus, and hides while 사후강평 is open (Rule 4).
 import { TUTORIAL_HINTS, type SectionId, type TargetRef } from '@content/tutorial';
+import type { OffFovCue } from './tutorialOverlay';
 
 export interface TutorialBarView {
   stepIndex: number;
@@ -17,7 +18,7 @@ export interface TutorialBarView {
 
 export interface TutorialBarProps {
   view: TutorialBarView;
-  outOfView?: boolean;
+  offFov?: OffFovCue | null;
   onRestart: () => void;
   onExit: () => void;
 }
@@ -29,12 +30,16 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: 4, label: '4 결과' },
 ];
 
-export function TutorialBar({ view, outOfView = false, onRestart, onExit }: TutorialBarProps) {
+export function TutorialBar({ view, offFov = null, onRestart, onExit }: TutorialBarProps) {
   if (view.hideStrip) return null;
 
   const isWarn = view.status === 'incomplete';
-  const showOutOfView = outOfView && (!view.target || (view.target.kind === 'view-point' && view.target.at === 'target'));
-  const note = [view.hiddenTabNote, showOutOfView ? TUTORIAL_HINTS.outOfView : undefined, view.note].filter(Boolean).join(' ');
+  // A cue may outlive its step by a frame: only a view-point step shows one, and only 표적 식별 says how to turn to it.
+  const at = view.target?.kind === 'view-point' ? view.target.at : null;
+  const cue = at && offFov;
+  const turnHint = cue && at === 'target' ? TUTORIAL_HINTS.outOfView : undefined;
+  const rest = [view.hiddenTabNote, turnHint, view.note].filter(Boolean).join(' ');
+  const note = [cue?.inBar ? cue.label : undefined, rest].filter(Boolean).join(' — ');
   const liveText = [`튜토리얼 ${view.stepIndex + 1}/${view.stepCount}`, view.title, view.instruction, view.hiddenTabNote, view.note]
     .filter(Boolean)
     .join(' ');

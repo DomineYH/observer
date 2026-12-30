@@ -15,8 +15,8 @@ import { MapPanel } from './MapPanel';
 import { PositionForm } from './PositionForm';
 import { PrepPanel, type PrepState } from './PrepPanel';
 import { TutorialBar, type TutorialBarView } from './TutorialBar';
-import { isTargetOffFov, TutorialOverlaySvg } from './TutorialOverlay';
-import type { HighlightGeometry } from './tutorialOverlay';
+import { TutorialOverlaySvg } from './TutorialOverlay';
+import { offFovCue, type HighlightGeometry, type OffFovCue } from './tutorialOverlay';
 
 type ButtonEl = ReactElement<{ type?: string; onClick?: () => void; children?: ReactNode }>;
 
@@ -50,6 +50,11 @@ function makeView(overrides: Partial<TutorialBarView> = {}): TutorialBarView {
     ...overrides,
   };
 }
+
+const TARGET = { kind: 'view-point' as const, at: 'target' as const };
+/** The arrow is on the view; IN_BAR: it has no room there. */
+const ON_VIEW: OffFovCue = { dir: 'up', label: '▲ 표적은 위', inBar: false };
+const IN_BAR: OffFovCue = { ...ON_VIEW, inBar: true };
 
 describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
   test('단계 번호, 4구간 진행표(활성/완료), 제목·지시 문구, 다시 하기·튜토리얼 나가기 단추를 표시한다', () => {
@@ -92,7 +97,7 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     expect(hiddenTab).toContain('지도');
     expect(hiddenTab).toContain('탭을 누르세요.');
 
-    const offFov = renderToStaticMarkup(<TutorialBar view={makeView({ section: 2 })} outOfView onRestart={() => {}} onExit={() => {}} />);
+    const offFov = renderToStaticMarkup(<TutorialBar view={makeView({ section: 2, target: TARGET })} offFov={ON_VIEW} onRestart={() => {}} onExit={() => {}} />);
     expect(offFov).toContain(TUTORIAL_HINTS.outOfView);
 
     const incomplete = renderToStaticMarkup(
@@ -117,7 +122,7 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
   });
 
   test('화살표가 떠 있으면 화면은 반대쪽으로 드래그하고 1밀 조준은 화살표 쪽을 쓰라고 알린다', () => {
-    const html = renderToStaticMarkup(<TutorialBar view={makeView({ section: 2 })} outOfView onRestart={() => {}} onExit={() => {}} />);
+    const html = renderToStaticMarkup(<TutorialBar view={makeView({ section: 2, target: TARGET })} offFov={ON_VIEW} onRestart={() => {}} onExit={() => {}} />);
     expect(html).toContain('화면을 화살표 반대쪽으로 드래그하거나 1밀 조준으로 시선을 화살표 쪽으로 돌려 적 보병을 찾으세요.');
   });
 
@@ -129,19 +134,21 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
   test('시야각 밖 보병 안내 문구는 표적 식별(view-point target)에서만 표시하고 탄착(last-impact)에서는 표시하지 않는다', () => {
     const step3View = {
       ...makeView({ stepIndex: 2, section: 2, title: '표적 식별' }),
-      target: { kind: 'view-point' as const, at: 'target' as const },
+      target: TARGET,
     };
     const step8View = {
       ...makeView({ stepIndex: 7, section: 3, title: '수정 및 효력사 요청', note: TUTORIAL_HINTS.inFlight }),
       target: { kind: 'view-point' as const, at: 'last-impact' as const },
     };
-    const step3Html = renderToStaticMarkup(<TutorialBar view={step3View} outOfView onRestart={() => {}} onExit={() => {}} />);
+    const step3Html = renderToStaticMarkup(<TutorialBar view={step3View} offFov={ON_VIEW} onRestart={() => {}} onExit={() => {}} />);
     expect(step3Html).toContain(TUTORIAL_HINTS.outOfView);
 
-    const step8Html = renderToStaticMarkup(<TutorialBar view={step8View} outOfView onRestart={() => {}} onExit={() => {}} />);
+    const step8Html = renderToStaticMarkup(<TutorialBar view={step8View} offFov={ON_VIEW} onRestart={() => {}} onExit={() => {}} />);
     expect(step8Html).not.toContain(TUTORIAL_HINTS.outOfView);
     expect(step8Html).toContain(TUTORIAL_HINTS.inFlight);
+  });
 
+  test('화살표가 관측 화면에 들어갈 자리가 없을 때만 교관 띠가 같은 방향을 말한다', () => {
     const arrow: HighlightGeometry = {
       kind: 'arrow',
       dir: 'left',
@@ -149,12 +156,28 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
       rect: { x: 32, y: 269, w: 148, h: 32 },
       label: '◀ 표적은 왼쪽',
     };
+    expect(offFovCue(arrow, arrow)).toEqual({ dir: 'left', label: arrow.label, inBar: false });
+    expect(offFovCue(arrow, { kind: 'none' })).toEqual({ dir: 'left', label: arrow.label, inBar: true });
+    // In sight (a ring, shown or scrolled away) or nothing to point at: no cue.
     const circle: HighlightGeometry = { kind: 'circle', cx: 420, cy: 285, r: 26, label: '적 보병' };
-    expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, arrow)).toBe(true);
-    expect(isTargetOffFov({ kind: 'view-point', at: 'target' }, circle)).toBe(false);
-    expect(isTargetOffFov({ kind: 'view-point', at: 'last-impact' }, arrow)).toBe(false);
-    expect(isTargetOffFov({ kind: 'dom', key: 'composer' }, arrow)).toBe(false);
-    expect(isTargetOffFov({ kind: 'none' }, arrow)).toBe(false);
+    expect(offFovCue(circle, circle)).toBeNull();
+    expect(offFovCue(circle, { kind: 'none' })).toBeNull();
+    expect(offFovCue({ kind: 'none' }, { kind: 'none' })).toBeNull();
+
+    const barOf = (view: TutorialBarView, offFov: OffFovCue | null) => renderToStaticMarkup(<TutorialBar view={view} offFov={offFov} onRestart={() => {}} onExit={() => {}} />);
+    const step3 = makeView({ stepIndex: 2, section: 2, title: '표적 식별', target: TARGET });
+    expect(barOf(step3, IN_BAR)).toContain(`▲ 표적은 위 — ${TUTORIAL_HINTS.outOfView}`);
+    expect(barOf(step3, ON_VIEW)).not.toContain('표적은');
+    expect(barOf(step3, ON_VIEW)).toContain(TUTORIAL_HINTS.outOfView);
+    expect(barOf(step3, null)).not.toMatch(/표적은|화살표/);
+
+    // The 탄착 arrow gives way to the bar too, without the words about finding the infantry.
+    const step8 = makeView({ stepIndex: 7, section: 3, note: TUTORIAL_HINTS.inFlight, target: { kind: 'view-point', at: 'last-impact' } });
+    const impact = barOf(step8, { dir: 'down', label: '▼ 탄착은 아래', inBar: true });
+    expect(impact).toContain(`▼ 탄착은 아래 — ${TUTORIAL_HINTS.inFlight}`);
+    expect(impact).not.toContain(TUTORIAL_HINTS.outOfView);
+    // A cue left over from the step before is not shown.
+    expect(barOf(makeView({ target: { kind: 'dom', key: 'lase-btn' } }), IN_BAR)).not.toMatch(/표적은|화살표/);
   });
 
   test('스크린 리더용 polite live region으로 현재 단계·지시 문구를 알리고 잦은 시야각 밖 조준 갱신은 제외한다', () => {
@@ -216,20 +239,22 @@ describe('TutorialBar 상단 교관 띠 (변형 B)', () => {
     expect(step9After).not.toBe(step9Before);
     expect(step9After).not.toContain(eomInst);
 
-    // Frequent visual aiming updates (outOfView toggling) must stay out of the polite live region.
+    // Frequent visual aiming updates (off-FOV cue changes) must stay out of the polite live region.
     const step3Inst = '쌍안경을 켜고 강조된 적 보병을 눌러 표적으로 식별하세요.';
     const step3View = {
       ...makeView({ stepIndex: 2, section: 2, title: '표적 식별', instruction: step3Inst }),
-      target: { kind: 'view-point' as const, at: 'target' as const },
+      target: TARGET,
     };
-    const inViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} outOfView={false} onRestart={() => {}} onExit={() => {}} />);
-    const offViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} outOfView onRestart={() => {}} onExit={() => {}} />);
+    const inViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} onRestart={() => {}} onExit={() => {}} />);
+    const offViewHtml = renderToStaticMarkup(<TutorialBar view={step3View} offFov={IN_BAR} onRestart={() => {}} onExit={() => {}} />);
     expect(offViewHtml).toContain(TUTORIAL_HINTS.outOfView);
     const inViewLive = extractLive(inViewHtml);
     const offViewLive = extractLive(offViewHtml);
     expect(inViewLive).toContain(step3Inst);
     expect(offViewLive).toBe(inViewLive);
     expect(offViewLive).not.toContain(TUTORIAL_HINTS.outOfView);
+    expect(offViewHtml).toContain(IN_BAR.label);
+    expect(offViewLive).not.toContain(IN_BAR.label);
   });
 });
 
