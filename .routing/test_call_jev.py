@@ -1,6 +1,7 @@
 """Offline tests for call_jev.py: python3 .routing/test_call_jev.py"""
 import contextlib
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -83,6 +84,14 @@ class Decision(unittest.TestCase):
             r = call_jev.evaluate_decision(case, {}, POLICY)
             self.check(r, "BLOCKED", None, "CLS-1")
             self.assertIsNone(r["workflow_id"])
+
+    def test_cls1_huge_int_is_blocked_not_raised(self):
+        for huge in (10**400, -10**400):
+            for case in (answers(data_sensitive=huge),
+                         answers(task_type=choice("task_type", "feature", conf=huge)),
+                         answers(task_type=dict(choice("task_type", "feature"), probabilities=dict.fromkeys(
+                             QUESTIONS["task_type"]["criteria"], huge)))):
+                self.check(call_jev.evaluate_decision(case, {}, POLICY), "BLOCKED", None, "CLS-1")
 
     def test_cls2_high(self):
         for r in (self.decide(answers(data_sensitive=0.8)), self.decide(flags={"security_sensitive": True})):
@@ -191,6 +200,30 @@ class Cli(unittest.TestCase):
                       {"task": f"leak {KEY}"}, {"task": 123}, {"task": []}, {"task": ["t"]}, {"task": "  "}):
             self.assertEqual(self.run_main(["--dry-run", "--json"], state)[0], 2, state)
 
+    def test_key_in_input_never_reaches_output(self):
+        state = {"task": "t", "context": {"verified_flags": {KEY: True}}}
+        code, _, err = self.run_main(["--dry-run", "--json"], state)
+        self.assertEqual(code, 2)
+        self.assertIn("SAFE-3", err)
+        # an exception that quotes the key is redacted
+        code, _, err = self.run_main(["--dry-run", "--trusted-flags", str(HERE / "no-such-dir" / KEY)])
+        self.assertEqual(code, 2)
+        self.assertIn("***", err)
+        # JSON escaping must not hide the key from the check
+        quoted = 'sk-a"b\\c'
+        code, out, err = self.run_main(["--dry-run", "--json"], {"task": quoted}, key=quoted)
+        self.assertEqual((code, out), (2, ""), err)
+
+    def test_response_reflecting_the_key_is_rejected(self):
+        for body in ({"model": KEY, "answers": answers()}, {"answers": answers(), "usage": {KEY: 1}}):
+            urlopen = mock.Mock(return_value=io.BytesIO(json.dumps(body).encode()))
+            with tempfile.TemporaryDirectory() as d:
+                saved = Path(d, "out.json")
+                code, out, err = self.run_main(["--json", "--output", str(saved)], {"task": "t"}, urlopen=urlopen)
+                self.assertFalse(saved.exists())
+            self.assertEqual((code, out), (1, ""))
+            self.assertIn("SAFE-3", err)
+
     def test_call_saves_decision_without_key(self):
         body = json.dumps({"model": "jev-x", "answers": answers(), "usage": {}}).encode()
         urlopen = mock.Mock(return_value=io.BytesIO(body))
@@ -219,7 +252,7 @@ class Cli(unittest.TestCase):
 
     def test_router_failures_never_show_the_key(self):
         echo = urllib.error.HTTPError("u", 401, "no", {}, io.BytesIO(f"bad token {KEY}".encode()))
-        for failure in (echo, urllib.error.URLError(f"down {KEY}")):
+        for failure in (echo, urllib.error.URLError(f"down {KEY}"), http.client.BadStatusLine(f"bad {KEY}")):
             code, _, err = self.run_main([], {"task": "t"}, urlopen=mock.Mock(side_effect=failure))
             self.assertEqual(code, 1)
             self.assertIn("***", err)

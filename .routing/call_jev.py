@@ -16,8 +16,8 @@ Exit 0 = decision made, 1 = BLOCKED or router failure, 2 = bad input.
 """
 import argparse
 import hashlib
+import http.client
 import json
-import math
 import os
 import sys
 import urllib.error
@@ -39,7 +39,8 @@ def build_payload(state, policy, models):
 
 
 def _unit(v):
-    return type(v) in (int, float) and math.isfinite(v) and 0 <= v <= 1
+    # the range test alone rejects NaN and infinity; math.isfinite would overflow on a huge int
+    return type(v) in (int, float) and 0 <= v <= 1
 
 
 def _response_errors(answers, questions):
@@ -171,6 +172,11 @@ def _api_key(models):
     return os.environ.get(models["router"]["api_key_env"], "").strip()
 
 
+def _contains_key(value, key):
+    # compare the escaped forms, so a quote or backslash in the key cannot hide it
+    return bool(key) and json.dumps(key, ensure_ascii=False)[1:-1] in json.dumps(value, ensure_ascii=False)
+
+
 def call_router(payload, models, timeout=60):
     router, key = models["router"], _api_key(models)
     # http.client quotes a malformed header value, key included, in its exception
@@ -186,10 +192,12 @@ def call_router(payload, models, timeout=60):
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace").replace(key, "***")[:500]
         raise RuntimeError(f"router HTTP {e.code}: {detail}") from None
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise RuntimeError(f"router call failed: {str(e).replace(key, '***')}") from None
     if not isinstance(body, dict):
         raise RuntimeError("router response is not a JSON object")
+    if _contains_key(body, key):
+        raise RuntimeError("router response contains the API key; rejected (SAFE-3)")
     return body
 
 
@@ -210,6 +218,13 @@ def main(argv=None):
         ap.error("--state is required unless --dry-run")
 
     policy, models = load_routing_config(Path(__file__).resolve().parent)
+    key = _api_key(models)
+
+    def fail(code, error):
+        message = str(error).replace(key, "***") if key else error
+        print(f"ERROR: {message}", file=sys.stderr)
+        return code
+
     try:
         state = _read_json(a.state) if a.state else {"task": "dry-run smoke check", "context": {}}
         if not isinstance(state, dict) or not isinstance(state.get("task"), str) or not state["task"].strip():
@@ -220,14 +235,13 @@ def main(argv=None):
             context = state.get("context")
             flags = context.get("verified_flags") if isinstance(context, dict) else None
             flags = {} if flags is None else flags
+        # first: the checks below quote flag names in their errors
+        if _contains_key([state, flags], key):
+            raise ValueError("state or flags contain the router API key (SAFE-3)")
         _check_trusted(flags, a.inherited_risk_floor, policy)
         payload, digest = build_payload(state, policy, models)
-        key = _api_key(models)
-        if key and any(key in json.dumps(x, ensure_ascii=False) for x in (state, flags)):
-            raise ValueError("state or flags contain the router API key (SAFE-3)")
     except (OSError, ValueError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        return 2
+        return fail(2, e)
 
     result = {"state_digest": digest, "policy_version": policy["version"],
               "router_requested_model": payload["model"], "trusted_flags": flags,
@@ -238,8 +252,7 @@ def main(argv=None):
         try:
             response = call_router(payload, models)
         except RuntimeError as e:
-            print(f"ERROR: {e}", file=sys.stderr)
-            return 1
+            return fail(1, e)
         result.update(router_actual_model=response.get("model"), usage=response.get("usage"),
                       jev_answers=response.get("answers"))
         result.update(evaluate_decision(response.get("answers"), flags, policy, a.inherited_risk_floor))
@@ -264,8 +277,7 @@ def main(argv=None):
             # the call is already spent: keep the result on stdout
             if not a.json:
                 print(text)
-            print(f"ERROR: cannot write {a.output}: {e}", file=sys.stderr)
-            return 1
+            return fail(1, f"cannot write {a.output}: {e}")
     return 1 if result.get("status") == "BLOCKED" else 0
 
 
