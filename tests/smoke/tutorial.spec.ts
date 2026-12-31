@@ -286,8 +286,8 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   expect(await page.evaluate(() => (window as unknown as Record<string, boolean>).__tutorialNoReload)).toBe(true);
 });
 
-test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 드래그·1밀 조준이 그대로 듣는다', async ({ page }) => {
-  test.setTimeout(90_000);
+/** Opens the tutorial at step 3 (표적 식별), once the view has scrolled clear of the sticky bar. */
+async function toIdentifyStep(page: Page) {
   await page.goto('/?tutorial=1');
   const bar = page.getByRole('complementary', { name: '튜토리얼 안내' });
   const overlay = page.locator('svg[data-tutorial-overlay="true"]');
@@ -302,6 +302,116 @@ test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 �
     const [vb, bb] = await Promise.all([view.boundingBox(), bar.boundingBox()]);
     return vb && bb ? vb.y - (bb.y + bb.height) : -999;
   }, { timeout: 5_000 }).toBeGreaterThanOrEqual(-1);
+  return { bar, overlay, view };
+}
+
+/** Step 3 with the view partly or wholly covered, by the sticky bar or the window's edge: each direction is said in whole
+ * words, on what shows of the view or else in the bar. Leaves the platoon in sight, 쌍안경 off. */
+async function checkCoveredArrows(page: Page, { bar, overlay, view }: { bar: Locator; overlay: Locator; view: Locator }) {
+  const arrow = overlay.locator('text');
+  /** In one call, as the page is busy drawing: the view, the arrow's words (if any), and what shows of the view between the
+   * sticky bar and the window's bottom edge. */
+  const measure = () =>
+    page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().toJSON() as DOMRect | undefined;
+      const v = rect('canvas[aria-label="관측 화면"]')!;
+      const barBottom = rect('.tutorial-bar')!.bottom;
+      return {
+        view: v,
+        barBottom,
+        arrow: rect('svg[data-tutorial-overlay="true"] text'),
+        band: { left: v.left, right: v.right, top: Math.max(v.top, barBottom), bottom: Math.min(v.bottom, window.innerHeight) },
+      };
+    });
+  const drag = async (dx: number, dy: number, from?: { x: number; y: number }) => {
+    const { band } = await measure();
+    const at = from ?? { x: (band.left + band.right) / 2, y: (band.top + band.bottom) / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + dx, at.y + dy, { steps: 4 });
+    await page.mouse.up();
+    await nextFrames(page);
+  };
+  /** Scrolls until `px` of the view show under the bar (its top is covered). */
+  const coverTop = async (px: number) => {
+    await page.setViewportSize({ width: 1280, height: 500 }); // short enough for the page to scroll the view right out
+    const m = await measure();
+    await page.evaluate((dy) => window.scrollBy(0, dy), m.view.bottom - px - m.barBottom);
+    await nextFrames(page);
+  };
+  /** Shortens the window until `px` of the view show above its bottom edge. */
+  const coverBottom = async (px: number) => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.setViewportSize({ width: 1280, height: Math.round((await measure()).band.top + px) });
+    await nextFrames(page);
+  };
+  const uncover = async () => {
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await nextFrames(page);
+  };
+  const expectWhole = async (text: string) => {
+    await expect(arrow).toHaveText(text);
+    await expect(async () => {
+      const { arrow: words, band } = await measure();
+      expect(words!.left).toBeGreaterThanOrEqual(band.left);
+      expect(words!.right).toBeLessThanOrEqual(band.right);
+      expect(words!.top).toBeGreaterThanOrEqual(band.top);
+      expect(words!.bottom).toBeLessThanOrEqual(band.bottom);
+    }).toPass({ timeout: 3_000 });
+    await expect(bar).not.toContainText(text);
+    await expect(overlay).toHaveCSS('pointer-events', 'none');
+  };
+  const expectInBar = async (text: string) => {
+    await expect(arrow).toHaveCount(0);
+    await expect(bar).toContainText(text);
+  };
+
+  await uncover();
+  // Only 쌍안경 is narrow enough for the platoon to leave the view up or down (조준 stops at ±200 mils).
+  const bino = page.getByRole('button', { name: '쌍안경' });
+  await bino.click();
+  const ring = overlay.locator('circle.tutorial-ring');
+  await expect(ring).toHaveCount(1, { timeout: 20_000 });
+  await centerViewOnRing(page, view, ring);
+  for (const { text, dx, dy } of [
+    { text: '▲ 표적은 위', dx: 0, dy: -100 },
+    { text: '▼ 표적은 아래', dx: 0, dy: 100 },
+    { text: '표적은 오른쪽 ▶', dx: 300, dy: 0 },
+    { text: '◀ 표적은 왼쪽', dx: -300, dy: 0 },
+  ])
+    await test.step(text, async () => {
+      let turns = 0;
+      for (; turns < 12 && !(await arrow.allTextContents()).includes(text); turns++) await drag(dx, dy);
+      await expectWhole(text);
+      await coverTop(-40); // wholly behind the bar
+      await expectInBar(text);
+      await coverTop(200);
+      await expectWhole(text);
+      await coverBottom(16);
+      await expectInBar(text);
+      await coverBottom(200);
+      await expectWhole(text);
+
+      // A drag that starts on the moved arrow still turns the view: it brings the platoon back into sight.
+      const { arrow: words } = await measure();
+      await drag(-dx, -dy, { x: words!.x + words!.width / 2, y: words!.y + words!.height / 2 });
+      await uncover();
+      for (let i = 1; i < turns; i++) await drag(-dx, -dy);
+      // In sight again: the ring alone, no direction left in the overlay or the bar.
+      await expect(ring).toHaveCount(1, { timeout: 20_000 });
+      await expect(arrow).toHaveText('적 보병');
+      await expect(bar).not.toContainText('표적은');
+      await expect(bar).not.toContainText('화면을 화살표 반대쪽으로');
+    });
+  await bino.click();
+  await nextFrames(page);
+}
+
+test('스모크: 튜토리얼 3단계 화살표 — 단추가 아니며 화면 드래그·1밀 조준이 그대로 듣는다', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { bar, overlay, view } = await toIdentifyStep(page);
+  await checkCoveredArrows(page, { bar, overlay, view });
 
   const drag = async (from: { x: number; y: number }, dx: number) => {
     await page.mouse.move(from.x, from.y);

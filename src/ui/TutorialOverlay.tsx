@@ -8,11 +8,13 @@ import type { MapView } from '@render/mapView';
 import {
   clipHighlight,
   intersectRect,
+  offFovCue,
   resolveHighlight,
   scrollBoxOf,
   scrollDeltaFor,
   type HighlightAnchor,
   type HighlightGeometry,
+  type OffFovCue,
   type ScreenRect,
   type TargetWorld,
   type ViewShown,
@@ -102,11 +104,6 @@ function LabelPill({ x, y, label }: { x: number; y: number; label: string }) {
       </text>
     </g>
   );
-}
-
-/** True only when an off-FOV arrow points at the Step 3 enemy target (never Step 8 last-impact). */
-export function isTargetOffFov(target: TargetRef, highlight: HighlightGeometry): boolean {
-  return highlight.kind === 'arrow' && target.kind === 'view-point' && target.at === 'target';
 }
 
 export function TutorialOverlaySvg({ highlight, viewport }: { highlight: HighlightGeometry; viewport: { w: number; h: number } }) {
@@ -237,7 +234,7 @@ export interface TutorialOverlayProps {
   mapViewRef: { current: MapView };
   viewShownRef: { current: ViewShown | null };
   onFrame: (draw: (now: number) => void) => () => void;
-  onOffFov: (offFov: boolean) => void;
+  onOffFov: (cue: OffFovCue | null) => void;
 }
 
 export function TutorialOverlay({
@@ -259,7 +256,7 @@ export function TutorialOverlay({
     h: typeof window === 'undefined' ? 900 : window.innerHeight,
   }));
   const lastJson = useRef('');
-  const lastOffFov = useRef(false);
+  const lastCueJson = useRef('null');
   const lastFallback = useRef(false);
   const liveRefs = useRef({ target, terrain, plannedOp, targetWorld, lastImpactWorld, onOffFov });
   liveRefs.current = { target, terrain, plannedOp, targetWorld, lastImpactWorld, onOffFov };
@@ -294,9 +291,9 @@ export function TutorialOverlay({
       lastJson.current = '';
       lastFallback.current = false;
       setHighlight(NONE);
-      if (lastOffFov.current) {
-        lastOffFov.current = false;
-        liveRefs.current.onOffFov(false);
+      if (lastCueJson.current !== 'null') {
+        lastCueJson.current = 'null';
+        liveRefs.current.onOffFov(null);
       }
       return;
     }
@@ -326,10 +323,11 @@ export function TutorialOverlay({
         lastJson.current = json;
         setHighlight(next);
       }
-      const offFov = isTargetOffFov(t, next);
-      if (offFov !== lastOffFov.current) {
-        lastOffFov.current = offFov;
-        notifyOffFov(offFov);
+      const cue = offFovCue(raw, next);
+      const cueJson = JSON.stringify(cue);
+      if (cueJson !== lastCueJson.current) {
+        lastCueJson.current = cueJson;
+        notifyOffFov(cue);
       }
     };
 

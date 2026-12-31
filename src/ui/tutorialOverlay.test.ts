@@ -339,4 +339,41 @@ describe('튜토리얼 안내 화면: TargetRef 좌표 해석', () => {
       clip: pane,
     });
   });
+
+  test('화살표는 관측 화면의 보이는 부분 안에 전문이 들어가고, 자리가 모자라면 그리지 않는다', () => {
+    const op = { x: 320, y: 100 };
+    const shownAtHor = (hor: number): ViewShown => ({ w: 480, geom: { eye: eyeAt(TERRAIN, op), h: 0, focal: 240, cx: 240, hor } });
+    const arrowTo = (hor: number, dx: number) =>
+      resolveHighlight({ kind: 'view-point', at: 'target' }, makeInputs({ viewShown: shownAtHor(hor), targetWorld: { x: op.x + dx, y: op.y + 200, seen: true } }));
+    const raws = { up: arrowTo(-1, 0), down: arrowTo(271, 0), left: arrowTo(135, -201), right: arrowTo(135, 201) };
+    const { x, y, w, h } = VIEW_RECT; // 20, 60, 800, 450
+    const bounds = {
+      whole: { x: 0, y: 0, w: 1280, h: 900 },
+      topCovered: { x: 0, y: y + 300, w: 1280, h: 900 },
+      bottomCovered: { x: 0, y: 0, w: 1280, h: y + 150 },
+      tight: { x: 0, y: y + 200, w: 1280, h: 32 }, // exactly the arrow's height
+      narrow: { x: x + 100, y: 0, w: 148, h: 900 }, // exactly the arrow's width
+    };
+    for (const [dir, raw] of Object.entries(raws)) {
+      expect(raw).toMatchObject({ kind: 'arrow', dir });
+      if (raw.kind !== 'arrow') continue;
+      for (const [name, clip] of Object.entries(bounds)) {
+        const visible = intersectRect(VIEW_RECT, clip)!;
+        const shown = clipHighlight(raw, clip);
+        expect(shown, `${dir} ${name}`).toMatchObject({ kind: 'arrow', dir, label: raw.label, clip: visible });
+        if (shown.kind === 'arrow') expect(isOutsideBounds(shown.rect, visible), `${dir} ${name}`).toBe(false);
+      }
+      expect(clipHighlight(raw, bounds.whole)).toMatchObject({ rect: raw.rect });
+      // One pixel short either way, or nothing of the view left: no cut-off words.
+      expect(clipHighlight(raw, { ...bounds.tight, h: 31 })).toEqual({ kind: 'none' });
+      expect(clipHighlight(raw, { ...bounds.narrow, w: 147 })).toEqual({ kind: 'none' });
+      expect(clipHighlight(raw, { x: 0, y: y + h, w: 1280, h: 100 })).toEqual({ kind: 'none' });
+    }
+
+    // The arrow keeps to its own edge of what shows, 12 px in while there is room.
+    const topCovered = clipHighlight(raws.up, bounds.topCovered);
+    expect(topCovered.kind === 'arrow' && topCovered.rect).toEqual({ x: x + w / 2 - 74, y: y + 300 + 12, w: 148, h: 32 });
+    const bottomCovered = clipHighlight(raws.down, bounds.bottomCovered);
+    expect(bottomCovered.kind === 'arrow' && bottomCovered.rect).toEqual({ x: x + w / 2 - 74, y: y + 150 - 32 - 12, w: 148, h: 32 });
+  });
 });
