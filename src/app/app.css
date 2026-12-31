@@ -666,6 +666,7 @@ dialog.scorelog {
   }
   table {
     font-size: 12px;
+    word-break: normal; /* 랭킹 and 사후강평: this many columns fit only if a cell may break inside a word */
   }
   th,
   td {
