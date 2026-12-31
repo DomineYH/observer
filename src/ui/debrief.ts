@@ -36,11 +36,13 @@ export function bracket(r: readonly number[]): string {
   return `${r.join('→')} ${r.every((x, i) => i === 0 || x <= r[i - 1]! / 2 + 1) ? '✓' : '✗'}`;
 }
 
+export const targetLabel = (m: ReadonlySimState['missions'][number]) => m.mto ? `AB${String(m.mto.targetNumber).padStart(4, '0')}` : '—';
+
 /** A mission's row, for the missions that fired. */
 export function missionRow(m: ReadonlySimState['missions'][number]): string[] {
   const word = (e: Effect | null) => (e ? EFFECT[e].text : '—');
   return [
-    m.mto ? `AB${String(m.mto.targetNumber).padStart(4, '0')}` : '—',
+    targetLabel(m),
     `${m.shift ? '전이' : RADIO_GRAMMAR.tables.warning[m.warning].text}${m.dangerClose ? ' 근접' : ''}`,
     `${m.corrections}`,
     `${m.impacts.length + m.flights.length}`,

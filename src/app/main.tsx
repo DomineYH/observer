@@ -37,6 +37,7 @@ import { Debrief } from '@ui/Debrief';
 import { CallsignForm } from '@ui/CallsignForm';
 import { RankingDialog } from '@ui/Ranking';
 import { ScoreLogDialog } from '@ui/ScoreLog';
+import { RoundsLogDialog } from '@ui/RoundsLog';
 import { TutorialBar } from '@ui/TutorialBar';
 import { TutorialEntry } from '@ui/TutorialEntry';
 import { TutorialOverlay } from '@ui/TutorialOverlay';
@@ -309,6 +310,7 @@ function App() {
   const score = useSyncExternalStore(subscribe, () => game.sim.state.score);
   const scoreLog = useSyncExternalStore(subscribe, () => game.sim.state.scoreLog);
   const scoreDialog = useRef<HTMLDialogElement>(null);
+  const roundsDialog = useRef<HTMLDialogElement>(null);
   const rounds = useSyncExternalStore(subscribe, () => game.sim.record().roundsTotal);
   const op = useSyncExternalStore(subscribe, () => game.sim.state.op);
   const picked = useSyncExternalStore(subscribe, () => game.sim.state.picked);
@@ -433,6 +435,7 @@ function App() {
           onSpeed={(s) => setPace({ speed: s })}
           onPause={() => setPace({ paused: !paused })}
           onScoreClick={() => scoreDialog.current?.showModal()}
+          onRoundsClick={() => roundsDialog.current?.showModal()}
         >
           <ModeSwitch mode={mode} paused={paused} phase={phase} onMode={chooseMode} locked={isTutorial || undefined} />
           <QualityPicker quality={quality} onQuality={setQuality} />
@@ -451,6 +454,7 @@ function App() {
         </HeadBand>
         {/* outside the 머리띠 메뉴, which a narrow screen hides while closed */}
         <ScoreLogDialog ref={scoreDialog} score={score} entries={scoreLog} />
+        <RoundsLogDialog ref={roundsDialog} rounds={rounds} missions={sim.state.missions} lines={lines} gunCount={init.guns.sheaf.length} />
         <div className="sr-only">
           <TickCounter tick={tick} />
         </div>
