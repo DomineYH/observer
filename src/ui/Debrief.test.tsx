@@ -54,6 +54,8 @@ test('F-13: 사후강평 화면', () => {
   const lines = debrief(sim);
   expect(lines[0]).toBe('사후강평');
   expect(lines).toContain(`경과 ${clock(sim.state.tick)} · 사용 탄 ${r.roundsTotal}발 · 점수 ${sim.state.score} · 시드 일일 2`);
+  expect(r.clearTick).toBeLessThan(r.ticks);
+  expect(lines).toContainEqual(expect.stringContaining('경과는 판 종료 시각, 적 섬멸 시간은 최초 섬멸 시각입니다. 임무끝을 송신해도 판은 계속될 수 있습니다.'));
   // 적 부대: what was found of each, its losses and its fate; and where the enemy really came.
   expect(lines).toContain('적 부대 | 적정 | 사상 | 결과 |');
   expect(lines).toContain(`적 1소대 | 미탐지 | ${cas}% | 무력화 · 조기 |`);
@@ -62,6 +64,12 @@ test('F-13: 사후강평 화면', () => {
   // 사격 임무: one row a mission that fired.
   expect(lines).toContain('표적번호 | 경고명령 | 수정 | 탄 | 초탄 오차 | 방향 오차 | 협차 | 보고 | 실제 |  |');
   expect(lines).toContain(`AB1001 | 조정 | 1 | ${r.roundsTotal} | ${m.firstError} m | ${m.directionError} 밀 | — | 무력화 | 무력화 (${cas}%) | 일치 |`);
+  const notes = lines.join('\n');
+  expect(notes).toContain('포대 6문 합산');
+  expect(notes).toContain('요청 발수와 다르면 사격지휘통보에서 확정한 발수');
+  expect(notes).toContain('조정 1발 + 6문 × 3발 × 5회 = 91발');
+  expect(notes).toContain('협차는 거리 수정량이 매번 직전의 절반 이하(+1 m 허용)인지 평가합니다.');
+  expect(notes).toContain('기준을 지키면 ✓, 한 번이라도 넘으면 ✗입니다. ✗여도 적을 섬멸하고 튜토리얼을 완료할 수 있습니다.');
   expect(lines).toContain('아군 진지 없음 · 관측소 이동 0회 · 위험근접 미선언 0회 · 아군 근접 탄착 0회');
   // 기록
   expect(lines).toContain(`적 섬멸 시간 | ${clock(r.clearTick!)} |`);
@@ -281,11 +289,13 @@ test('튜토리얼: 사후강평은 비저장 안내·미리보기 생략·완�
       callsign="참새12"
       saved="tutorial"
       replay={data}
+      gunCount={4}
       briefing={BASE.briefing}
       tutorial={{ status: 'complete', onRestart, onExit }}
     />
   );
   const completeHtml = renderToStaticMarkup(completeEl);
+  expect(completeHtml).toContain('조정 1발 + 4문 × 3발 × 5회 = 61발');
   expect(completeHtml).toContain('튜토리얼 판은 기록·랭킹에 저장하지 않습니다.');
   expect(completeHtml).not.toContain('<details');
   expect(completeHtml).not.toContain('전송 데이터 미리보기');

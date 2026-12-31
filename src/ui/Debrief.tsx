@@ -7,6 +7,7 @@ import { gridOf } from '@render/mapView';
 import { clock } from './clock';
 import { combatLine, missionRow, unitName, unitRow } from './debrief';
 import type { LogLine } from './RadioLog';
+import { RoundsRule } from './RoundsLog';
 import { gridLabel } from './radio/readings';
 
 const UNIT_HEAD = ['적 부대', '적정', '사상', '결과'];
@@ -73,11 +74,12 @@ interface Props {
   /** A combat game's 무전 기록 and 레이저 한도: the 실전 한 줄 is counted from them. */
   lines?: readonly LogLine[];
   laserLimit?: number;
+  gunCount?: number;
   /** 튜토리얼 강평 안내 및 액션 (#226, #230): present only for tutorial runs. */
   tutorial?: TutorialDebrief;
 }
 
-export function Debrief({ state: s, record: r, grid, callsign, saved, replay, briefing, remote = false, onResend, lines = [], laserLimit = 0, tutorial }: Props) {
+export function Debrief({ state: s, record: r, grid, callsign, saved, replay, briefing, remote = false, onResend, lines = [], laserLimit = 0, gunCount = 6, tutorial }: Props) {
   const combat = combatLine(s, lines, laserLimit);
   const why = whyNote(saved);
   const fired = s.missions.filter((m) => m.impacts.length + m.flights.length > 0);
@@ -120,11 +122,19 @@ export function Debrief({ state: s, record: r, grid, callsign, saved, replay, br
       <p>
         경과 {clock(r.ticks)} · 사용 탄 {r.roundsTotal}발 · 점수 {r.score} · 시드 {r.seedKind === 'daily' ? '일일' : '연습'} {r.seed}
       </p>
+      <p>작전 개시를 기준으로 경과는 판 종료 시각, 적 섬멸 시간은 최초 섬멸 시각입니다. 임무끝을 송신해도 판은 계속될 수 있습니다.</p>
       <h3>적 부대</h3>
       <Table head={UNIT_HEAD} rows={s.platoons.map((_, pid) => unitRow(s.platoons, pid))} />
       <p>실제 배치: {where}</p>
       <h3>사격 임무</h3>
       {fired.length ? <Table head={MISSION_HEAD} rows={fired.map(missionRow)} /> : <p>사격 임무 없음</p>}
+      <RoundsRule gunCount={gunCount} />
+      {fired.length > 0 && (
+        <p>
+          협차는 거리 수정량이 매번 직전의 절반 이하(+1 m 허용)인지 평가합니다. 기준을 지키면 ✓, 한 번이라도 넘으면 ✗입니다.
+          ✗여도 적을 섬멸하고 튜토리얼을 완료할 수 있습니다.
+        </p>
+      )}
       <p>
         {positions.length ? `${positions.join(' · ')} (손실 ${r.friendlyLosses}명)` : '아군 진지 없음'} · 관측소 이동 {r.postMoves}회 · 위험근접 미선언{' '}
         {r.dangerCloseMissed}회 · 아군 근접 탄착 {r.friendlyHits}회

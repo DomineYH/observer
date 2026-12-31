@@ -120,15 +120,18 @@ td:last-child {
 .hb-label {
   color: var(--dim);
 }
-/* The 점수 is the 점수 내역's opener (#284): a button laid over the stat, taller than the text, adding no width. */
-.hb-score {
+/* 점수 and 사용 탄: a button laid over each stat, taller than the text, adding no width. */
+.hb-score,
+.hb-rounds {
   position: relative;
 }
-.hb-score output {
+.hb-score output,
+.hb-rounds output {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
-.band > header .hb-score-trigger {
+.band > header .hb-score-trigger,
+.band > header .hb-rounds-trigger {
   position: absolute;
   inset: -4px 0;
   width: 100%;
@@ -137,7 +140,8 @@ td:last-child {
   background: transparent;
   border: 0;
 }
-.band > header .hb-score-trigger:focus-visible {
+.band > header .hb-score-trigger:focus-visible,
+.band > header .hb-rounds-trigger:focus-visible {
   outline: 2px solid var(--amber);
 }
 .tag {
@@ -401,7 +405,8 @@ td:last-child {
   background: #77d2e6;
 }
 dialog.quickref,
-dialog.scorelog {
+dialog.scorelog,
+dialog.roundslog {
   background: var(--panel);
   color: var(--txt);
   border: 1px solid var(--line);
@@ -416,7 +421,8 @@ dialog.scorelog {
   word-break: keep-all;
 }
 dialog.quickref::backdrop,
-dialog.scorelog::backdrop {
+dialog.scorelog::backdrop,
+dialog.roundslog::backdrop {
   background: rgba(0, 0, 0, 0.72);
 }
 .quickref-head,
@@ -435,14 +441,19 @@ dialog.scorelog::backdrop {
   font-size: 15px;
   color: var(--amber);
 }
-dialog.scorelog {
+dialog.scorelog,
+dialog.roundslog {
   width: min(360px, calc(100vw - 16px));
 }
-.scorelog ul {
+.scorelog ul,
+.roundslog ul {
   margin: 0;
   padding: 0;
   list-style: none;
   font-variant-numeric: tabular-nums;
+}
+.roundslog li + li {
+  margin-top: 8px;
 }
 .scorelog li {
   display: flex;
