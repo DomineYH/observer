@@ -45,6 +45,28 @@ async function centerViewOnRing(page: Page, view: Locator, ring: Locator) {
   await nextFrames(page);
 }
 
+/** Records what the 교관 띠 says from now on, as a stage may pass between two polls at ×8. The returned reader gives the
+ * instruction and note of each message under a step's title, in order, without the 탄착 direction the view may add. */
+async function recordBar(page: Page) {
+  await page.evaluate(() => {
+    const said: { title: string; text: string }[] = [];
+    (window as unknown as Record<string, unknown>).__barSaid = said;
+    const copy = document.querySelector('.tutorial-bar-copy')!;
+    new MutationObserver(() => {
+      const part = (selector: string) => copy.querySelector(selector)?.textContent?.trim() ?? '';
+      const text = [part('.tutorial-bar-inst'), part('.tutorial-bar-note').replace(/^.*탄착은 [^—]*(— )?/, '')].filter(Boolean).join(' ');
+      const title = part('strong');
+      const last = said.at(-1);
+      if (last?.title !== title || last.text !== text) said.push({ title, text });
+    }).observe(copy, { childList: true, characterData: true, subtree: true });
+  });
+  return (title: string) =>
+    page.evaluate(
+      (t) => (window as unknown as { __barSaid: { title: string; text: string }[] }).__barSaid.filter((m) => m.title === t).map((m) => m.text),
+      title,
+    );
+}
+
 async function toTutorialDescription(page: Page, miss = false) {
   await page.goto(miss ? '/?tutorial=1&timescale=4' : '/?timescale=4');
   if (!miss) {
@@ -180,6 +202,7 @@ test('스모크: 튜토리얼 9단계 — 살아 있는 적에는 후속 사격�
 test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·포커스 유지·강평·저장·다시 하기', async ({ page }) => {
   test.setTimeout(90_000);
   const { bar, composer, log, send } = await toTutorialDescription(page);
+  const said = await recordBar(page);
   await send.click();
   await expect(bar).toContainText('튜토리얼 8/10');
   await expect(bar).toContainText('수정 및 효력사 요청');
@@ -187,6 +210,12 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   // Step 8 (send-corr): wait for adjusting round impact, lead the 2.2 m/s approaching infantry by 150 m drop, switch 다음 to 효력사 while keeping Composer focus -> send.
   const nextSel = composer.getByRole('combobox', { name: '다음' });
   await expect(nextSel).toBeVisible({ timeout: 30_000 });
+  await expect(bar).toContainText("'송신'을 누르세요.");
+  expect.soft(await said('수정 및 효력사 요청'), '8단계: 대기, 비행, 수정 송신을 하나씩 안내한다 (#311)').toEqual([
+    '기러기 응답을 기다리는 중입니다…',
+    '수정탄이 날아가고 있습니다. 탄착을 관측하세요.',
+    "제안된 수정량을 확인하고 '다음'을 '효력사'로 바꿔 '송신'을 누르세요.",
+  ]);
   const rangeDirSel = composer.getByRole('combobox', { name: '사거리', exact: true });
   const rangeInput = composer.getByRole('textbox', { name: '사거리 거리' });
   const curDir = await rangeDirSel.inputValue();
@@ -213,6 +242,11 @@ test('스모크: 튜토리얼 완주 — 진입·무효 조작·클릭 통과·�
   const actionSel = composer.getByRole('combobox', { name: '다음 조치' });
   for (let volley = 0; volley < 3; volley++) {
     await expect(effectSel).toBeVisible({ timeout: 30_000 });
+    if (volley === 0)
+      expect.soft((await said('효과 관측과 임무끝')).slice(0, 2), '9단계: 대기와 효력사 비행을 하나씩 안내한다 (#311)').toEqual([
+        '기러기 응답을 기다리는 중입니다…',
+        '효력사가 진행 중입니다. 탄착과 효과를 관측하세요.',
+      ]);
     await expect(bar).toContainText(/시간이 잠시 멈췄습니다\.|적이 아직 살아 있습니다\./, { timeout: 10_000 });
     const barText = (await bar.textContent()) ?? '';
     if (barText.includes('시간이 잠시 멈췄습니다.')) break;
