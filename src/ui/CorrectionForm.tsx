@@ -24,17 +24,18 @@ export interface PreviewProps {
 
 export function Preview({ draft, empty, names, mode, send, held, sendRef }: PreviewProps) {
   return (
-    <>
+    <div className="send-preview">
+      {mode !== 'combat' && <span className="send-preview-label">보낼 문장</span>}
       {mode === 'combat' ? (
         // 실전: the sentence is not shown (#115 Q5); what is still missing is.
         !draft && empty && <p role="status" aria-live="off">{empty}</p>
       ) : (
         <p role="status" aria-live="off" aria-label="보낼 문장">{draft ? <Sentence utterance={draft.utterance} names={names} mode={mode} /> : empty}</p>
       )}
-      <button ref={sendRef} type="button" disabled={!draft || held} onClick={() => draft && !held && send(draft.input)}>
+      <button ref={sendRef} type="button" className="send-button" disabled={!draft || held} onClick={() => draft && !held && send(draft.input)}>
         송신
       </button>
-    </>
+    </div>
   );
 }
 
