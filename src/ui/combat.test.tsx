@@ -36,7 +36,7 @@ const composer = (mode: Mode, stage: Stage, state: State, extra: Partial<Paramet
 const PREVIEW = /<p role="status" aria-live="off" aria-label="보낼 문장">(.*?)<\/p>/g; // 훈련·표준
 const HINT = /<p role="status" aria-live="off">(.*?)<\/p>/g; // 실전
 /** The form without its preview or hint, nor the 표적위치 hint (실전 has its own, `실전: 레이저 표시`). */
-const forms = (html: string) => html.replace(PREVIEW, '').replace(HINT, '').replace(`<p>${LOCATION_HINT.standard}</p>`, '').replace(`<p>${LOCATION_HINT.combat}</p>`, '');
+const forms = (html: string) => html.replace(/<span class="send-preview-label">보낼 문장<\/span>/g, '').replace(PREVIEW, '').replace(HINT, '').replace(`<p>${LOCATION_HINT.standard}</p>`, '').replace(`<p>${LOCATION_HINT.combat}</p>`, '');
 
 /** A started game, radio open, at the 수정 stage of an adjust mission. */
 function atAdjust(): Sim {
@@ -58,7 +58,7 @@ function afterEom(): Sim {
 
 test('실전: 교신 문장 미리보기 없음 — 양식은 표준과 같고 보낼 문장이 없다', () => {
   /** Each 송신 button: true when it can send. */
-  const buttons = (html: string) => [...html.matchAll(/<button type="button"( disabled="")?>송신<\/button>/g)].map((m) => !m[1]);
+  const buttons = (html: string) => [...html.matchAll(/<button type="button" class="send-button"( disabled="")?>송신<\/button>/g)].map((m) => !m[1]);
   /** The previews that are hints (plain text, nothing to send), not sentences. */
   const hints = (html: string) => [...html.matchAll(PREVIEW)].map((m) => m[1]!).filter((x) => x && !x.includes('<'));
 
@@ -190,8 +190,8 @@ test('실전: 방향 입력 — 실전에서도 표준과 같다', () => {
     expect(forms(at('combat')), stage).toBe(forms(at('standard')));
   }
   // Nothing to send until a 방향 is typed: the 수정, and the 전이사격 beside the call.
-  expect(composer('combat', 'adjust', { ...adjust.state, aim })).toMatch(/<button type="button" disabled="">송신/);
-  expect([...composer('combat', 'idle', { ...eom.state, aim }).matchAll(/<button type="button"( disabled="")?>송신/g)].map((m) => !m[1])).toEqual([true, false]);
+  expect(composer('combat', 'adjust', { ...adjust.state, aim })).toMatch(/<button type="button" class="send-button" disabled="">송신/);
+  expect([...composer('combat', 'idle', { ...eom.state, aim }).matchAll(/<button type="button" class="send-button"( disabled="")?>송신/g)].map((m) => !m[1])).toEqual([true, false]);
 });
 
 test('실전: 탄착 편의와 수정값 제안 — 실전에서도 표준과 같다', () => {
@@ -309,7 +309,7 @@ test('실전: 레이저 표시 — 단추에 남은 횟수가 보이고 다 쓰�
     expect(readout(sim.state), mode).not.toContain(SPENT);
   }
   // The 표적위치 hint of 실전; 표준's stays.
-  expect(LOCATION_HINT.combat).toBe('실전: 지도를 눌러 좌표자로 읽은 값이 들어갑니다. 극좌표는 레이저 측정값을 쓰고, 레이저를 다 쓰면 지도에서 거리를 읽어 넣습니다.');
-  expect(LOCATION_HINT.standard).toBe('표준: 지도를 눌러 좌표자로 읽은 값이 들어갑니다. 극좌표는 레이저 측정값을 씁니다.');
+  expect(LOCATION_HINT.combat).toBe('실전: 지도를 눌러 좌표자로 읽은 값이 들어갑니다. 극좌표는 레이저 측정값을 쓰고 거리는 10 m 단위로 반올림해 보내며, 레이저를 다 쓰면 지도에서 거리를 읽어 넣습니다.');
+  expect(LOCATION_HINT.standard).toBe('표준: 지도를 눌러 좌표자로 읽은 값이 들어갑니다. 극좌표는 레이저 측정값을 씁니다. 거리는 10 m 단위로 반올림해 보냅니다.');
   expect(text(composer('combat', 'loc', EMPTY))).toContain(LOCATION_HINT.combat);
 });
