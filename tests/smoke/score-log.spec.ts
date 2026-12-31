@@ -44,4 +44,32 @@ test('스모크: 점수 내역 — 적의 사격으로 바뀐 점수의 사유�
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
+
+  await test.step('사용 탄 내역은 한 줄 머리띠에서 메뉴를 열지 않고 확인한다', async () => {
+    const rounds = band.getByRole('status', { name: '사용 탄' });
+    const trigger = band.getByRole('button', { name: '사용 탄 내역' });
+    const log = page.getByRole('dialog', { name: '사용 탄 내역' });
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+      await expect(rounds).toHaveText('0발');
+      const stat = (await rounds.boundingBox())!;
+      const button = (await trigger.boundingBox())!;
+      expect(button.x).toBeLessThanOrEqual(stat.x);
+      expect(button.x + button.width).toBeGreaterThanOrEqual(stat.x + stat.width);
+      expect(Math.abs(stat.y - (await score.boundingBox())!.y)).toBeLessThanOrEqual(3);
+      expect(await band.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await trigger.click();
+      await expect(log).toContainText('합계 0발');
+      await expect(log).toContainText('조정 1발 + 6문 × 3발 × 5회 = 91발');
+      await expect(log).toContainText('아직 발사한 탄이 없습니다.');
+      const bounds = (await log.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      if (width === 390) await page.keyboard.press('Escape');
+      else await log.getByRole('button', { name: '닫기' }).click();
+      await expect(log).toBeHidden();
+      await expect(trigger).toBeFocused();
+    }
+  });
 });
