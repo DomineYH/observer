@@ -54,7 +54,6 @@ interface StepRule {
 }
 
 const NONE: TargetRef = { kind: 'none' };
-const FIRE_BUTTON: Guide = { target: { kind: 'dom', key: 'fire-btn' }, note: HINTS.fireReady };
 const INST = Object.fromEntries(TUTORIAL_STEPS.map((d) => [d.id, d.instruction])) as Record<StepId, string>;
 
 const mission = (s: ReadonlySimState) => s.missions.at(-1);
@@ -68,6 +67,18 @@ const cleared = (s: ReadonlySimState) => s.clearTick >= 0 && !s.observerLost;
 const clearing = (s: ReadonlySimState) => cleared(s) && s.endAt >= 0;
 /** Direct 효력사 has reached effect observation on the current mission (in effect or already reported effect). */
 const effectReached = (s: ReadonlySimState) => s.radio.stage === 'effect' || mission(s)!.report !== null;
+
+/** From a send to the next one. The 교관 띠 joins instruction and note, so where nothing can be sent the guide replaces
+ * the step's instruction (#311). Undefined at the other stages. */
+const missionGuide = (s: ReadonlySimState): Guide | undefined => {
+  const m = mission(s)!;
+  if (s.radio.stage === 'wait') return { target: NONE, instruction: HINTS.waitFdc };
+  if (amcReady(s)) return { target: { kind: 'dom', key: 'fire-btn' }, instruction: HINTS.fireReady };
+  if (s.radio.stage === 'adjust') return { instruction: INST['send-corr'], note: m.corrections > 0 ? HINTS.readjust : undefined }; // 우회 4
+  if (s.radio.stage !== 'ready' && s.radio.stage !== 'flight') return undefined;
+  if (m.phase === 'ffe') return { target: NONE, instruction: HINTS.ffeFlight };
+  return { target: m.impacts.length > 0 ? { kind: 'view-point', at: 'last-impact' } : NONE, instruction: HINTS.inFlight };
+};
 
 const RULES: Record<StepId, StepRule> = {
   'pick-op': { done: ({ s }) => s.picked || s.phase !== 'prep' },
@@ -100,13 +111,7 @@ const RULES: Record<StepId, StepRule> = {
       const m = mission(s)!;
       return m.description !== null && (m.phase !== 'ffe' || effectReached(s));
     },
-    guide: ({ s }) => {
-      const m = mission(s)!;
-      if (amcReady(s)) return FIRE_BUTTON;
-      if (s.radio.stage === 'ready' || s.radio.stage === 'flight') return { target: NONE, note: HINTS.ffeFlight };
-      if (s.radio.stage === 'wait') return m.description !== null ? { target: NONE, note: HINTS.waitFdc } : { note: HINTS.waitFdc };
-      return {};
-    },
+    guide: ({ s }) => missionGuide(s) ?? {},
   },
   'send-corr': {
     // Distinguish a correction requesting 효력사 (corrections > 0) from a direct 효력사 call (skip at effect).
@@ -114,42 +119,20 @@ const RULES: Record<StepId, StepRule> = {
       const m = mission(s)!;
       return m.phase === 'ffe' && (m.corrections > 0 || effectReached(s));
     },
-    guide: ({ s }) => {
-      const m = mission(s)!;
-      if (s.radio.stage === 'adjust') return m.corrections > 0 ? { note: HINTS.readjust } : {}; // 우회 4
-      if (amcReady(s)) return FIRE_BUTTON;
-      return { target: m.impacts.length > 0 ? { kind: 'view-point', at: 'last-impact' } : NONE, note: HINTS.inFlight };
-    },
+    guide: ({ s }) => missionGuide(s) ?? {},
   },
   'send-eom': {
     // 우회 5: a 임무끝 with the enemy still up ends nothing; the step waits for an actual clear.
     done: ({ s, log }) => clearing(s) && eomSent(log),
     guide: ({ s }) => {
-      const m = mission(s);
-      if (amcReady(s)) return FIRE_BUTTON;
+      const now = missionGuide(s);
+      if (now) return now;
       if (s.radio.stage === 'idle')
         return s.reportDue
           ? { target: { kind: 'dom', key: 'pos-report' }, instruction: INST['call-fire'], note: HINTS.reportDue }
           : { instruction: INST['call-fire'], note: HINTS.newMission };
       if (s.radio.stage === 'loc') return { instruction: INST['send-loc'] };
       if (s.radio.stage === 'desc') return { instruction: INST['send-desc'] };
-      if (s.radio.stage === 'adjust')
-        return { instruction: INST['send-corr'], note: m && m.corrections > 0 ? HINTS.readjust : undefined };
-      if (s.radio.stage === 'ready' || s.radio.stage === 'flight') {
-        if (m?.phase === 'adjust')
-          return {
-            target: m.impacts.length > 0 ? { kind: 'view-point', at: 'last-impact' } : NONE,
-            instruction: INST['send-corr'],
-            note: HINTS.inFlight,
-          };
-        return { target: NONE, note: HINTS.ffeFlight };
-      }
-      if (s.radio.stage === 'wait') {
-        if (m && m.location === null) return { target: NONE, instruction: INST['send-loc'], note: HINTS.waitFdc };
-        if (m && m.description === null) return { target: NONE, instruction: INST['send-desc'], note: HINTS.waitFdc };
-        if (m?.phase === 'adjust') return { target: NONE, instruction: INST['send-corr'], note: HINTS.inFlight };
-        return { target: NONE, note: HINTS.waitFdc };
-      }
       if (s.radio.stage === 'off') return { target: NONE, note: HINTS.radioCheck };
       return clearing(s) ? { instruction: HINTS.sendEom, note: HINTS.paused } : { note: HINTS.alive };
     },
