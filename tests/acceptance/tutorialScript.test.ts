@@ -26,6 +26,11 @@ const DESC = desc(3, 'none', 'ready', 0, 'infantry', 'moving', 'platoon');
 const DESC_AMC = desc(3, 'none', 'amc', 0, 'infantry', 'moving', 'platoon');
 const COMPOSER = { kind: 'dom', key: 'composer' };
 const stepInst = (id: StepId) => TUTORIAL_STEPS.find((s) => s.id === id)!.instruction;
+// The 교관 띠 joins instruction and note, so where nothing can be sent the one thing to do stands alone (#311).
+const WAITING = { target: { kind: 'none' }, instruction: HINTS.waitFdc, note: undefined };
+const FIRE_READY = { target: { kind: 'dom', key: 'fire-btn' }, instruction: HINTS.fireReady, note: undefined };
+const IN_FLIGHT = { instruction: HINTS.inFlight, note: undefined };
+const FFE_FLIGHT = { target: { kind: 'none' }, instruction: HINTS.ffeFlight, note: undefined };
 
 const terrains = new Map<string, Promise<TerrainData>>();
 const terrainOf = (field: string, seed: number) => {
@@ -225,16 +230,22 @@ for (const field of FIELDS) {
       expect(g.send(DESC)).toBe(false); // 표적성질 before 표적위치
       expect(g.view.step).toBe('send-loc');
       expect(g.send(g.grid())).toBe(true);
-      expect(g.view).toMatchObject({ step: 'send-desc', note: HINTS.waitFdc });
+      expect(g.view).toMatchObject({ step: 'send-desc', ...WAITING });
       g.until(() => g.sim.state.radio.stage === 'desc');
       expect(g.send(DESC)).toBe(true);
-      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'none' }, note: HINTS.inFlight });
+      expect(g.sim.state.radio.stage).toBe('wait');
+      expect(g.view).toMatchObject({ step: 'send-corr', ...WAITING });
+      g.until(() => g.sim.state.radio.stage !== 'wait');
+      expect(g.sim.state.radio.stage).toBe('ready'); // 준비되는 대로: goes off by itself
+      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'none' }, ...IN_FLIGHT });
       g.until(() => g.mission.impacts.length > 0);
-      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'view-point', at: 'last-impact' } });
+      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'view-point', at: 'last-impact' }, ...IN_FLIGHT });
       adjusting(g);
-      expect(g.view).toMatchObject({ step: 'send-corr', target: COMPOSER, note: undefined });
+      expect(g.view).toMatchObject({ step: 'send-corr', target: COMPOSER, instruction: stepInst('send-corr'), note: undefined });
       expect(g.send(g.correction('ffe'))).toBe(true);
-      expect(g.view).toMatchObject({ step: 'send-eom', target: { kind: 'none' } });
+      expect(g.view).toMatchObject({ step: 'send-eom', ...WAITING });
+      g.until(() => g.sim.state.radio.stage === 'flight');
+      expect(g.view).toMatchObject({ step: 'send-eom', ...FFE_FLIGHT });
 
       g.until(() => g.paused);
       expect(g.sim.state.radio.stage).toBe('effect');
@@ -369,9 +380,9 @@ for (const field of FIELDS) {
       observe(g);
       callFor(g, 'ffe');
       expect(g.sim.state.radio.stage).toBe('wait');
-      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.waitFdc });
+      expect(g.view).toMatchObject({ step: 'send-desc', ...WAITING });
       g.until(() => g.sim.state.radio.stage === 'flight');
-      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.ffeFlight });
+      expect(g.view).toMatchObject({ step: 'send-desc', ...FFE_FLIGHT });
       g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
       expect(g.sim.state.radio.stage).toBe('effect');
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER });
@@ -400,10 +411,10 @@ for (const field of FIELDS) {
       expect(g.send({ a: 'id', v: g.aim() })).toBe(true);
       expect(g.send({ a: 'lase', v: g.aim() })).toBe(true);
       expect(g.sim.state.radio.stage).toBe('wait');
-      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.waitFdc });
+      expect(g.view).toMatchObject({ step: 'send-desc', ...WAITING });
 
       g.until(() => g.sim.state.radio.stage === 'flight');
-      expect(g.view).toMatchObject({ step: 'send-desc', target: { kind: 'none' }, note: HINTS.ffeFlight });
+      expect(g.view).toMatchObject({ step: 'send-desc', ...FFE_FLIGHT });
 
       g.until(() => g.sim.state.radio.stage === 'effect' || g.paused);
       expect(g.sim.state.radio.stage).toBe('effect');
@@ -417,12 +428,12 @@ for (const field of FIELDS) {
       callFor(g, 'adjust', () => g.polar(), DESC_AMC);
       expect(g.mission.location).toMatchObject({ method: 'polar' });
       g.until(() => g.sim.state.radio.stage === 'ready');
-      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'dom', key: 'fire-btn' }, note: HINTS.fireReady });
+      expect(g.view).toMatchObject({ step: 'send-corr', ...FIRE_READY });
       g.tick();
       expect(g.sim.state.radio.stage).toBe('ready'); // 지명사 waits for the player
       expect(g.send(FIRE)).toBe(true);
       g.until(() => g.sim.state.radio.stage === 'flight');
-      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'none' }, note: HINTS.inFlight });
+      expect(g.view).toMatchObject({ step: 'send-corr', target: { kind: 'none' }, ...IN_FLIGHT });
     }, 60_000);
 
     test('튜토리얼 각본: 우회 4 — 다음을 조정으로 보낸 수정은 수정 단계에 머물며 효력사로 바꾸라고 다시 안내한다', async () => {
@@ -437,6 +448,51 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'send-corr', target: COMPOSER, note: HINTS.readjust });
       expect(g.send(g.correction('ffe'))).toBe(true);
       expect(g.view.step).toBe('send-eom');
+    }, 60_000);
+
+    for (const step of ['send-corr', 'send-eom'] as const)
+      test(`튜토리얼 각본: ${step} 조정 — 대기·준비 쏴·비행·수정, 재조정까지 지금 할 일 하나만 안내한다`, async () => {
+        const g = await tutorial(field);
+        observe(g);
+        if (step === 'send-eom') {
+          callFor(g, 'ffe', () => g.grid(60, 0)); // 600 m off: the enemy lives, so a second mission is needed
+          g.until(() => g.sim.state.radio.stage === 'effect');
+          expect(g.send(EOM('ineffective'))).toBe(true);
+        }
+        callFor(g, 'adjust', () => g.grid(), DESC_AMC);
+        const stage = () => g.sim.state.radio.stage;
+        /** From the send just taken to the next one: 대기, 준비 쏴, 대기, 비행. */
+        const round = () => {
+          expect(stage()).toBe('wait');
+          expect(g.view).toMatchObject({ step, ...WAITING });
+          g.until(() => stage() !== 'wait');
+          expect(stage()).toBe('ready');
+          expect(g.view).toMatchObject({ step, ...FIRE_READY });
+          expect(g.send(FIRE)).toBe(true);
+          expect(stage()).toBe('wait');
+          expect(g.view).toMatchObject({ step, ...WAITING });
+          g.until(() => stage() !== 'wait');
+          expect(stage()).toBe('flight');
+        };
+        round();
+        expect(g.view).toMatchObject({ step, ...IN_FLIGHT });
+        adjusting(g);
+        expect(g.view).toMatchObject({ step, target: COMPOSER, instruction: stepInst('send-corr'), note: undefined });
+        expect(g.send(g.correction('adjust'))).toBe(true);
+        round();
+        expect(g.view).toMatchObject({ step, ...IN_FLIGHT });
+        adjusting(g);
+        expect(g.view).toMatchObject({ step, target: COMPOSER, instruction: stepInst('send-corr'), note: HINTS.readjust });
+        expect(g.send(g.correction('ffe'))).toBe(true);
+        expect(g.view.step).toBe('send-eom');
+      }, 60_000);
+
+    test('튜토리얼 각본: 우회 2(지명사) — 바로 효력사의 준비 쏴는 표적성질 송신과 섞이지 않는다', async () => {
+      const g = await tutorial(field);
+      observe(g);
+      callFor(g, 'ffe', () => g.grid(), DESC_AMC);
+      g.until(() => g.sim.state.radio.stage === 'ready');
+      expect(g.view).toMatchObject({ step: 'send-desc', ...FIRE_READY });
     }, 60_000);
 
     test('튜토리얼 각본: 우회 5 — 효력사로 적이 살아 있으면 멈추지 않고 마무리 사격을 안내하며, 조기 임무끝 뒤에는 현재 무전 단계에 맞는 조작을 안내한다', async () => {
@@ -456,7 +512,7 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'send-eom', status: 'active', target: COMPOSER, instruction: stepInst('call-fire'), note: HINTS.newMission });
       // 마무리 사격: follow the recovery instructions through call -> loc -> desc -> adjust -> ffe while keeping step monotonic.
       expect(g.send({ a: 'call', v: ['adjust'] })).toBe(true);
-      expect(g.view).toMatchObject({ step: 'send-eom', note: HINTS.waitFdc });
+      expect(g.view).toMatchObject({ step: 'send-eom', ...WAITING });
       g.until(() => g.sim.state.radio.stage === 'loc');
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-loc'), note: undefined });
       expect(g.send(g.grid())).toBe(true);
@@ -464,7 +520,7 @@ for (const field of FIELDS) {
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-desc'), note: undefined });
       expect(g.send(DESC)).toBe(true);
       g.until(() => g.sim.state.radio.stage === 'flight');
-      expect(g.view).toMatchObject({ step: 'send-eom', instruction: stepInst('send-corr'), note: HINTS.inFlight });
+      expect(g.view).toMatchObject({ step: 'send-eom', ...IN_FLIGHT });
       adjusting(g);
       expect(g.view).toMatchObject({ step: 'send-eom', target: COMPOSER, instruction: stepInst('send-corr'), note: undefined });
       expect(g.send(g.correction('ffe'))).toBe(true);
