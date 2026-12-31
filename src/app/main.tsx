@@ -411,6 +411,7 @@ function App() {
           }
           lines={lines}
           laserLimit={init.combat?.numbers.laserLimit}
+          gunCount={init.guns.sheaf.length}
           tutorial={
             isTutorial && tutorialView
               ? {
