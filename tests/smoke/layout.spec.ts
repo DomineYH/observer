@@ -111,7 +111,50 @@ async function oneRow(page: Page, fits: boolean) {
   }
 }
 
+/** Every place a line of `blocks` breaks between two letters or digits, as `앞/뒤`. A break beside punctuation (지도·/교신,
+ * 공/(4720)) is not counted: `keep-all` allows it. */
+const splitWords = (blocks: Locator) =>
+  blocks.evaluateAll((all) =>
+    all.flatMap((block) => {
+      const splits: string[] = [];
+      let last = { ch: ' ', left: 0 };
+      const nodes = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
+        if (n.nodeName === 'BR') last = { ch: ' ', left: 0 };
+        if (!(n instanceof Text)) continue;
+        for (let i = 0; i < n.data.length; i++) {
+          const ch = n.data[i]!;
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          const { left } = range.getBoundingClientRect();
+          if (/^[\p{L}\p{N}]{2}$/u.test(last.ch + ch) && left < last.left) splits.push(`${n.data.slice(Math.max(0, i - 6), i)}/${n.data.slice(i, i + 6)}`);
+          last = { ch, left };
+        }
+      }
+      return splits;
+    }),
+  );
+
+/** At 390, 500 and 1280 px, on every 아래 탭 where there are tabs: `blocks` never wrap inside a word, and no panel nor
+ * the 튜토리얼 띠 is wider inside than its box. Leaves the page at 1280 px. */
+async function wrapsBetweenWords(page: Page, blocks: Locator) {
+  expect.soft([...new Set(await blocks.evaluateAll((all) => all.map((e) => getComputedStyle(e).wordBreak)))]).toEqual(['keep-all']);
+  for (const width of [390, 500, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of width < 768 ? ['입력', '지도', '표적', '무전'] : [null]) {
+      if (name) await tab(page, name).click();
+      const wide = await page.locator('[data-panel], .tutorial-bar').evaluateAll((all) =>
+        all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => `${e.getAttribute('data-panel') ?? e.className} ${e.scrollWidth} > ${e.clientWidth}`),
+      );
+      expect.soft(wide, `${width} px ${name ?? ''}: 가로 넘침`).toEqual([]);
+      expect.soft(await splitWords(blocks), `${width} px ${name ?? ''}: 어절 중간 줄바꿈`).toEqual([]);
+    }
+  }
+}
+
 test('레이아웃: 좁은 화면 경계', async ({ page }) => {
+  test.setTimeout(90_000);
   const tabs = page.getByRole('group', { name: '아래 탭' });
   const menuButton = page.getByRole('button', { name: '메뉴', exact: true });
   const menu = page.getByRole('region', { name: '머리띠 메뉴' });
@@ -153,6 +196,39 @@ test('레이아웃: 좁은 화면 경계', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 900 });
   await expect(tabs).toBeVisible();
   await expect(menu).toBeHidden();
+
+  await test.step('한국어 줄바꿈: 표적 목록·무전 기록·표준 일시정지 안내', async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The open post and the aim at the enemy mortar section of `스모크: 보이는 적을…` (smoke.spec.ts).
+    const map = page.getByRole('img', { name: '지도' });
+    const box = (await map.boundingBox())!;
+    await map.click({ position: { x: (box.width * 6450) / 10240, y: box.height * (1 - 7250 / 10240) } });
+    await page.getByRole('button', { name: '관측소 점령 · 작전 개시' }).click();
+    await expect.poll(() => ticks(page)).toBeGreaterThan(0);
+    const targets = region(page, '표적 목록');
+    const lines = targets.locator('li').or(region(page, '무전 기록').locator('li'));
+    await expect(targets).toContainText('아직 식별한 표적이 없습니다.');
+    await wrapsBetweenWords(page, lines);
+
+    await view.focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Shift+ArrowUp');
+    await page.waitForTimeout(300); // a frame drawn with the new aim
+    const v = (await view.boundingBox())!;
+    await view.click({ position: { x: v.width / 2, y: v.height / 2 } });
+    await expect(targets).toContainText('마지막 관측');
+    await page.getByRole('button', { name: '일시정지' }).click();
+    const paused = region(page, '입력기').getByText('일시정지 — 표준 모드에서는');
+    await expect(paused).toBeVisible();
+    await wrapsBetweenWords(page, lines.or(paused));
+  });
+  await test.step('한국어 줄바꿈: 튜토리얼 띠', async () => {
+    await page.goto('/?tutorial=1');
+    const copy = page.locator('.tutorial-bar-copy');
+    await expect(copy).toBeVisible();
+    await wrapsBetweenWords(page, copy);
+  });
 });
 
 test('레이아웃: 넓은 머리띠 — 가장 긴 호출부호', async ({ page, baseURL }) => {
