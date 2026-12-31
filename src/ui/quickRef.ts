@@ -177,6 +177,11 @@ export function quickRefContent(gridLetters: string): QuickRefData {
         ),
       },
       {
+        id: 'same_data',
+        title: '동제원',
+        summary: '수정 없이 같은 제원으로 다시 쏘기',
+      },
+      {
         id: 'position_report',
         title: '위치 보고',
         summary: '계획 관측소와 50 m 초과 이탈·이동 뒤 필수',

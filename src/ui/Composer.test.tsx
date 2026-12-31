@@ -157,7 +157,7 @@ test('F-07: 훈련 편의와 제안 — 입력기', () => {
   // Standard: no help, 방향 empty, nothing to send yet.
   expect(text(form('standard'))).not.toContain('탄착 부근');
   expect(text(form('standard'))).toContain('방향(밀)을 먼저 입력');
-  expect(form('standard')).toMatch(/<button type="button" disabled="">송신/);
+  expect(form('standard')).toMatch(/<button type="button" class="send-button" disabled="">송신/);
 });
 
 test('F-07: 효력사 — 입력기', () => {

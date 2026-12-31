@@ -130,7 +130,14 @@ export function ModeSwitch({
   return (
     <span role="group" aria-label="모드 전환">
       {MODE_ORDER.map((m) => (
-        <button key={m} type="button" aria-pressed={mode === m} disabled={off || (phase !== 'prep' && (m === 'combat' || mode === 'combat'))} onClick={() => onMode(m)}>
+        <button
+          key={m}
+          type="button"
+          aria-pressed={mode === m}
+          disabled={off || (phase !== 'prep' && (m === 'combat' || mode === 'combat'))}
+          title={phase !== 'prep' && m === 'combat' && mode !== 'combat' ? '실전은 작전 준비에서만 선택할 수 있습니다' : undefined}
+          onClick={() => onMode(m)}
+        >
           {MODE_NAMES[m]}
         </button>
       ))}

@@ -139,7 +139,7 @@ export function Composer({ stage, live, platoons, names, grid: gridRef, mode, se
         {talk}
         {displacing !== null && <p role="status">포대 진지 변환 중 · 사격준비 끝까지 약 {waitClock(displacing)}</p>}
         {stage === 'off' && live && <p>기러기 통신 점검 대기…</p>}
-        {stage === 'wait' && <p>기러기 응답 대기…</p>}
+        {stage === 'wait' && <p role="status">송신 접수됨 · 기러기 응답 대기…</p>}
         {stage === 'idle' && !ready && (
           <p>
             {postStatus(state)}. {state.post.state === 'moving' ? '이동 중에는 쌍안경·레이저·사격요구를 쓸 수 없습니다.' : '설치가 끝나야 레이저와 사격요구를 씁니다.'}

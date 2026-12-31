@@ -5,7 +5,7 @@ import { QuickRef, quickRefContent, syncQuickRefDialog } from './QuickRef';
 
 const text = (html: string) => html.replace(/<[^>]*>/g, '');
 
-test('교신 빠른 참조: 6단계 사격 임무 예문, 포병 숫자표(0-9), 4개 읽기 규칙, 음성 문자, 핵심 요약 6항목을 생성한다', () => {
+test('교신 빠른 참조: 6단계 사격 임무 예문, 포병 숫자표(0-9), 4개 읽기 규칙, 음성 문자, 핵심 요약 7항목을 생성한다', () => {
   const ch = quickRefContent('CH');
 
   expect(ch.gridLetters).toBe('CH');
@@ -56,7 +56,7 @@ test('교신 빠른 참조: 6단계 사격 임무 예문, 포병 숫자표(0-9),
     '적 보병소대 효과 미흡, 재효력사, 동제원, 포대 삼발, 이상.',
   ]);
 
-  expect(ch.terms.map((t) => t.id)).toEqual(['fuze', 'endings', 'danger_close', 'shift', 'position_report', 'combat_readback']);
+  expect(ch.terms.map((t) => t.id)).toEqual(['fuze', 'endings', 'danger_close', 'shift', 'same_data', 'position_report', 'combat_readback']);
   const term = Object.fromEntries(ch.terms.map((t) => [t.id, t]));
   expect(term.fuze!.summary).toContain('순발신관');
   expect(term.fuze!.summary).toContain('접근신관');

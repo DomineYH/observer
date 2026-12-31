@@ -729,3 +729,9 @@ dialog.roundslog {
     display: none;
   }
 }
+
+/* 보낼 문장 미리보기와 송신 버튼 구별 (#289) */
+.send-preview { border: 1px solid var(--line, #888); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.send-preview-label { display: block; font-size: 0.8em; opacity: 0.75; }
+.send-preview p { margin: 4px 0 8px; }
+.send-button { min-width: 96px; min-height: 44px; font-size: 1.05em; font-weight: 600; }
